@@ -27,7 +27,12 @@ public sealed class ServiceFactory : IServiceFactory
 
         if (baseDirectory.Length == 0)
         {
-            baseDirectory = Path.GetTempPath();
+            baseDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        }
+
+        if (baseDirectory.Length == 0)
+        {
+            baseDirectory = AppContext.BaseDirectory;
         }
 
         return new LoggerService(Path.Combine(baseDirectory, "wsl-squad", "wsl-squad.log"));

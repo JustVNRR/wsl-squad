@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>WslSquad.UI.Cli.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);S5443</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

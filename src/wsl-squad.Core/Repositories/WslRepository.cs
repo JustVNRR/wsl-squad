@@ -175,7 +175,7 @@ public sealed class WslRepository : IWslRepository
     public void OpenProfile(string instanceName)
     {
         Thread.Sleep(400);
-        Process.Start(new ProcessStartInfo("wt.exe")
+        Process.Start(new ProcessStartInfo(ResolveWindowsTerminalExe())
         {
             ArgumentList = { "-p", instanceName },
             UseShellExecute = true,
@@ -184,7 +184,7 @@ public sealed class WslRepository : IWslRepository
 
     public void OpenBareShell(string instanceName)
     {
-        Process.Start(new ProcessStartInfo("wsl.exe")
+        Process.Start(new ProcessStartInfo(ResolveWslExe())
         {
             ArgumentList = { "-d", instanceName, "--cd", "~" },
             UseShellExecute = true,
@@ -193,7 +193,7 @@ public sealed class WslRepository : IWslRepository
 
     public void OpenBareShellAsRoot(string instanceName)
     {
-        Process.Start(new ProcessStartInfo("wsl.exe")
+        Process.Start(new ProcessStartInfo(ResolveWslExe())
         {
             ArgumentList = { "-d", instanceName, "-u", "root", "--cd", "~" },
             UseShellExecute = true,
@@ -237,14 +237,16 @@ public sealed class WslRepository : IWslRepository
 
     public void OpenPackManager(string instanceName, bool useProfile)
     {
+        string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string wslExe = ResolveWslExe();
         ProcessStartInfo start = new()
         {
-            FileName = "wt.exe",
+            FileName = ResolveWindowsTerminalExe(),
             UseShellExecute = true,
-            WorkingDirectory = Path.GetTempPath(),
+            WorkingDirectory = userProfile.Length > 0 ? userProfile : AppContext.BaseDirectory,
         };
 
-        start.ArgumentList.Add("wsl.exe");
+        start.ArgumentList.Add(wslExe);
         start.ArgumentList.Add("-d");
         start.ArgumentList.Add(instanceName);
         start.ArgumentList.Add("-u");
@@ -276,7 +278,7 @@ public sealed class WslRepository : IWslRepository
             Trace.TraceWarning($"[WslRepository] Windows Terminal could not be started: {exception.Message}");
         }
 
-        Process.Start(new ProcessStartInfo("wsl.exe")
+        Process.Start(new ProcessStartInfo(wslExe)
         {
             ArgumentList =
             {
@@ -285,6 +287,40 @@ public sealed class WslRepository : IWslRepository
             },
             UseShellExecute = true,
         });
+    }
+
+    private static string ResolveWslExe()
+    {
+        string systemDirectory = Environment.GetFolderPath(Environment.SpecialFolder.System);
+
+        if (systemDirectory.Length > 0)
+        {
+            string candidate = Path.Combine(systemDirectory, "wsl.exe");
+
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return "wsl.exe";
+    }
+
+    private static string ResolveWindowsTerminalExe()
+    {
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+        if (localAppData.Length > 0)
+        {
+            string candidate = Path.Combine(localAppData, "Microsoft", "WindowsApps", "wt.exe");
+
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return "wt.exe";
     }
 
     public int RunInInstance(string instanceName, string? asUser, IReadOnlyList<string> arguments, string? workingDirectory)

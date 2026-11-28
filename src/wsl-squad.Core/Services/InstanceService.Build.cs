@@ -62,7 +62,7 @@ public sealed partial class InstanceService
     {
         try
         {
-            Process.Start(new ProcessStartInfo("code")
+            Process.Start(new ProcessStartInfo(ResolveCodeExecutable())
             {
                 ArgumentList = { path },
                 UseShellExecute = true,
@@ -72,6 +72,36 @@ public sealed partial class InstanceService
         {
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
+    }
+
+    private static string ResolveCodeExecutable()
+    {
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+
+        foreach (string root in new[] { localAppData, programFiles })
+        {
+            if (root.Length == 0)
+            {
+                continue;
+            }
+
+            string candidate = Path.Combine(root, "Microsoft VS Code", "bin", "code.cmd");
+
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            string userCandidate = Path.Combine(root, "Programs", "Microsoft VS Code", "bin", "code.cmd");
+
+            if (File.Exists(userCandidate))
+            {
+                return userCandidate;
+            }
+        }
+
+        return "code";
     }
 
     public BuildResponseDto Build(BuildDto dto)

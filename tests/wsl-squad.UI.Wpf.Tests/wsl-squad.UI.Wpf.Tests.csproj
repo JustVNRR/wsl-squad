@@ -6,7 +6,7 @@
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <IsPackable>false</IsPackable>
-    <NoWarn>$(NoWarn);S4136;IDE0022;IDE0090;CA1826;S3459;S1144</NoWarn>
+    <NoWarn>$(NoWarn);S4136;IDE0022;IDE0090;CA1826;S3459;S1144;S5443</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
