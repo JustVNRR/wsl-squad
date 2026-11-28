@@ -647,6 +647,276 @@ public class InstanceServiceTests
         act.Should().NotThrow();
     }
 
+    [Fact]
+    public void Archive_preserves_existing_archive_when_export_fails()
+    {
+        using TemporaryDirectory temp = new();
+        string archiveDir = temp.Combine("archives", "alpha_archive");
+        string existingTar = temp.Write("archives/alpha_archive/alpha_archive.tar.gz", "existing");
+        _archives.Setup(archives => archives.GetFolder("alpha_archive")).Returns(archiveDir);
+        _archives.Setup(archives => archives.HasArchive("alpha_archive")).Returns(true);
+        _instances.Setup(instances => instances.GetVhdxSize("alpha")).Returns(100);
+        _instances.Setup(instances => instances.GetFreeSpace(archiveDir)).Returns(10_000);
+        _instances.Setup(instances => instances.GetInstance("alpha")).Returns(new WslInstance { Name = "alpha" });
+        _wsl.Setup(wsl => wsl.GetRunningNames()).Returns([]);
+        _wsl.Setup(wsl => wsl.Export("alpha", It.IsAny<string>(), "tar.gz"))
+            .Callback<string, string, string>((_, staging, _) => File.WriteAllText(staging, "partial"))
+            .Throws(new WslSquadException(WslSquadErrorCode.WslExportFailed, "alpha", "exit code 1"));
+
+        Action act = () => _service.Archive(new ArchiveDto { InstanceName = "alpha", Format = "tar.gz", Permit = true });
+
+        act.Should().Throw<WslSquadException>().Which.Code.Should().Be(WslSquadErrorCode.WslExportFailed);
+        _archives.Verify(archives => archives.DeleteArchive(It.IsAny<string>()), Times.Never);
+        File.ReadAllText(existingTar).Should().Be("existing");
+        Directory.GetFiles(temp.Combine("archives"), "*.tmp").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Archive_replaces_existing_archive_once_export_succeeds()
+    {
+        using TemporaryDirectory temp = new();
+        string archiveDir = temp.Combine("archives", "alpha_archive");
+        temp.Write("archives/alpha_archive/alpha_archive.tar.gz", "old");
+        _archives.Setup(archives => archives.GetFolder("alpha_archive")).Returns(archiveDir);
+        _archives.Setup(archives => archives.HasArchive("alpha_archive")).Returns(true);
+        _archives.Setup(archives => archives.DeleteArchive("alpha_archive"))
+            .Callback(() => Directory.Delete(archiveDir, recursive: true));
+        _archives.Setup(archives => archives.EnsureFolder("alpha_archive"))
+            .Callback(() => Directory.CreateDirectory(archiveDir));
+        _instances.Setup(instances => instances.GetVhdxSize("alpha")).Returns(100);
+        _instances.Setup(instances => instances.GetFreeSpace(archiveDir)).Returns(10_000);
+        _instances.Setup(instances => instances.GetInstance("alpha")).Returns(new WslInstance { Name = "alpha", Family = "debian" });
+        _docker.Setup(docker => docker.GetDesktopState("alpha")).Returns("yes");
+        _wsl.Setup(wsl => wsl.GetRunningNames()).Returns([]);
+        _wsl.Setup(wsl => wsl.Export("alpha", It.IsAny<string>(), "tar.gz"))
+            .Callback<string, string, string>((_, staging, _) => File.WriteAllText(staging, "fresh-tar"));
+
+        ArchiveResponseDto response = _service.Archive(new ArchiveDto
+        {
+            InstanceName = "alpha",
+            Format = "tar.gz",
+            Permit = true,
+        });
+
+        File.ReadAllText(Path.Combine(archiveDir, "alpha_archive.tar.gz")).Should().Be("fresh-tar");
+        response.Docker.Should().Be("yes");
+        _archives.Verify(archives => archives.SaveInstance(
+            It.Is<WslInstance>(archive => archive.Name == "alpha_archive" && archive.IsArchive),
+            "yes"), Times.Once);
+    }
+
+    [Fact]
+    public void Archive_formats_windows_drive_without_trailing_backslash_when_disk_is_full()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        _archives.Setup(archives => archives.GetFolder("alpha_archive")).Returns(@"D:\archives\alpha_archive");
+        _instances.Setup(instances => instances.GetVhdxSize("alpha")).Returns(10L * 1024 * 1024 * 1024);
+        _instances.Setup(instances => instances.GetFreeSpace(@"D:\archives\alpha_archive")).Returns(1024);
+
+        Action act = () => _service.Archive(new ArchiveDto { InstanceName = "alpha", Format = "tar.gz", Permit = true });
+
+        WslSquadException ex = act.Should().Throw<WslSquadException>().Which;
+        ex.Code.Should().Be(WslSquadErrorCode.InsufficientDiskSpace);
+        ex.Target.Should().Be("D:");
+    }
+
+    [Fact]
+    public void Build_removes_temporary_docker_image_when_import_fails()
+    {
+        using TemporaryDirectory temp = new();
+        string folder = temp.Combine("alpha");
+        string recipe = temp.Write("recipe/Dockerfile", "FROM scratch");
+        _wsl.Setup(wsl => wsl.GetAllDistros()).Returns([]);
+        _instances.Setup(instances => instances.IsFolderOccupied("alpha")).Returns(false);
+        _instances.Setup(instances => instances.GetFolder("alpha")).Returns(folder);
+        _docker.Setup(docker => docker.TestRunning()).Returns(true);
+        _wsl.Setup(wsl => wsl.Import("alpha", folder, It.IsAny<string>(), It.IsAny<bool>()))
+            .Throws(new WslSquadException(WslSquadErrorCode.WslImportFailed, "alpha", "exit code 1"));
+
+        Action act = () => _service.Build(new BuildDto
+        {
+            Name = "alpha",
+            BuildPath = recipe,
+            Context = Path.GetDirectoryName(recipe),
+            KeepImage = true,
+        });
+
+        act.Should().Throw<WslSquadException>().Which.Code.Should().Be(WslSquadErrorCode.WslImportFailed);
+        _docker.Verify(docker => docker.RemoveImage("wsl-squad:alpha"), Times.Once);
+        _docker.Verify(docker => docker.SaveImage(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public void Build_restore_and_duplicate_reject_case_insensitive_duplicate_names()
+    {
+        _wsl.Setup(wsl => wsl.GetAllDistros()).Returns([new WslInstance { Name = "alpha" }]);
+
+        Action build = () => _service.Build(new BuildDto { Name = "ALPHA" });
+        Action restore = () => _service.Restore(new RestoreDto { ArchiveName = "alpha_archive", InstanceName = "ALPHA" });
+        Action duplicate = () => _service.Duplicate(new DuplicateDto { SourceName = "alpha", CopyName = "ALPHA" });
+
+        build.Should().Throw<WslSquadException>().Which.Code.Should().Be(WslSquadErrorCode.InstanceAlreadyExists);
+        restore.Should().Throw<WslSquadException>().Which.Code.Should().Be(WslSquadErrorCode.InstanceAlreadyExists);
+        duplicate.Should().Throw<WslSquadException>().Which.Code.Should().Be(WslSquadErrorCode.InstanceAlreadyExists);
+    }
+
+    [Fact]
+    public void GetOrphans_ignores_claimed_folders_case_insensitively_on_windows()
+    {
+        string claimedFolder = OperatingSystem.IsWindows() ? @"D:\WSL\ALPHA\" : "/fleet/alpha";
+        string storedClaimedFolder = OperatingSystem.IsWindows() ? @"d:\wsl\alpha" : "/fleet/alpha";
+        string orphanFolder = OperatingSystem.IsWindows() ? @"D:\WSL\orphan" : "/fleet/orphan";
+
+        _wsl.Setup(wsl => wsl.GetAllDistros()).Returns([new WslInstance { Name = "alpha" }]);
+        _wsl.Setup(wsl => wsl.GetFolder("alpha")).Returns(claimedFolder);
+        _instances.Setup(instances => instances.HasMarkerIn(claimedFolder)).Returns(true);
+        _instances.Setup(instances => instances.GetMarkedFolders()).Returns(["alpha", "orphan"]);
+        _instances.Setup(instances => instances.GetFolder("alpha")).Returns(storedClaimedFolder);
+        _instances.Setup(instances => instances.GetFolder("orphan")).Returns(orphanFolder);
+        _instances.Setup(instances => instances.GetVhdxSize("orphan")).Returns(4096);
+
+        IReadOnlyList<WslOrphanDto> orphans = _service.GetOrphans();
+
+        WslOrphanDto orphan = orphans.Should().ContainSingle().Subject;
+        orphan.Name.Should().Be("orphan");
+        orphan.Path.Should().Be(orphanFolder);
+        orphan.Size.Should().Be(4096);
+    }
+
+    [Fact]
+    public void Register_and_unregister_docker_preserve_settings_unreadable_error()
+    {
+        _docker.Setup(docker => docker.SetDesktopState("alpha"))
+            .Throws(new WslSquadException(WslSquadErrorCode.DockerSettingsUnreadable, "settings-store.json"));
+        _docker.Setup(docker => docker.RemoveDesktopState("alpha"))
+            .Throws(new WslSquadException(WslSquadErrorCode.DockerSettingsUnreadable, "settings-store.json"));
+
+        Action register = () => _service.RegisterDocker(new RegisterDockerDto { InstanceName = "alpha" });
+        Action unregister = () => _service.UnregisterDocker(new UnregisterDockerDto { InstanceName = "alpha" });
+
+        register.Should().Throw<WslSquadException>().Which.Code.Should().Be(WslSquadErrorCode.DockerSettingsUnreadable);
+        unregister.Should().Throw<WslSquadException>().Which.Code.Should().Be(WslSquadErrorCode.DockerSettingsUnreadable);
+    }
+
+    [Fact]
+    public void Register_docker_starts_stopped_desktop_when_restart_requested()
+    {
+        _docker.Setup(docker => docker.TestRunning()).Returns(false);
+        _docker.Setup(docker => docker.StartDesktop()).Returns(true);
+
+        RegisterDockerResponseDto response = _service.RegisterDocker(new RegisterDockerDto
+        {
+            InstanceName = "alpha",
+            Restart = true,
+        });
+
+        response.Restart.Should().Be(DockerRestartOutcome.Started);
+        _docker.Verify(docker => docker.SetDesktopState("alpha"), Times.Once);
+    }
+
+    [Fact]
+    public void Restart_wraps_stop_and_start_failures_without_leaking_internal_codes()
+    {
+        _wsl.Setup(wsl => wsl.Terminate("alpha"))
+            .Throws(new WslSquadException(WslSquadErrorCode.WslStopFailed, "alpha", "exit code 1"));
+
+        Action stopFail = () => _service.Restart("alpha");
+        WslSquadException stopEx = stopFail.Should().Throw<WslSquadException>().Which;
+        stopEx.Code.Should().Be(WslSquadErrorCode.RestartStopFailed);
+        stopEx.TechnicalDetail.Should().Be("exit code 1");
+
+        _wsl.Setup(wsl => wsl.Terminate("alpha"));
+        _wsl.Setup(wsl => wsl.Start("alpha"))
+            .Throws(new WslSquadException(WslSquadErrorCode.WslStartFailed, "alpha", "exit code 2"));
+
+        Action startFail = () => _service.Restart("alpha");
+        WslSquadException startEx = startFail.Should().Throw<WslSquadException>().Which;
+        startEx.Code.Should().Be(WslSquadErrorCode.RestartStartFailed);
+        startEx.TechnicalDetail.Should().Be("exit code 2");
+    }
+
+    [Fact]
+    public void Remove_and_compact_preserve_disk_space_and_clean_detail_on_archive_failure()
+    {
+        _archives.Setup(archives => archives.GetFolder("alpha_archive")).Returns("/archives/alpha_archive");
+        _instances.Setup(instances => instances.GetVhdxSize("alpha")).Returns(10_000);
+        _instances.Setup(instances => instances.GetFreeSpace("/archives/alpha_archive")).Returns(100);
+
+        Action removeDisk = () => _service.Remove(new RemoveDto { InstanceName = "alpha", ArchiveFirst = true });
+        Action compactDisk = () => _service.Compact(new CompactDto { InstanceName = "alpha", ArchiveFirst = true });
+
+        removeDisk.Should().Throw<WslSquadException>().Which.Code.Should().Be(WslSquadErrorCode.InsufficientDiskSpace);
+        compactDisk.Should().Throw<WslSquadException>().Which.Code.Should().Be(WslSquadErrorCode.InsufficientDiskSpace);
+
+        _instances.Setup(instances => instances.GetFreeSpace("/archives/alpha_archive")).Returns(100_000);
+        _instances.Setup(instances => instances.GetInstance("alpha")).Returns(new WslInstance { Name = "alpha" });
+        _wsl.Setup(wsl => wsl.GetRunningNames()).Returns([]);
+        _wsl.Setup(wsl => wsl.Export("alpha", It.IsAny<string>(), "tar.gz"))
+            .Throws(new WslSquadException(WslSquadErrorCode.WslExportFailed, "alpha", "exit code 9"));
+
+        Action removeExport = () => _service.Remove(new RemoveDto { InstanceName = "alpha", ArchiveFirst = true });
+        Action compactExport = () => _service.Compact(new CompactDto { InstanceName = "alpha", ArchiveFirst = true });
+
+        WslSquadException removeEx = removeExport.Should().Throw<WslSquadException>().Which;
+        removeEx.Code.Should().Be(WslSquadErrorCode.ArchiveFailed);
+        removeEx.TechnicalDetail.Should().Be("exit code 9");
+
+        WslSquadException compactEx = compactExport.Should().Throw<WslSquadException>().Which;
+        compactEx.Code.Should().Be(WslSquadErrorCode.CompactFailed);
+        compactEx.TechnicalDetail.Should().Be("exit code 9");
+    }
+
+    [Fact]
+    public void Duplicate_copies_state_restarts_running_source_and_does_not_mask_export_failure()
+    {
+        using TemporaryDirectory temp = new();
+        string copyDir = temp.Combine("alpha-copy");
+        string sourceIcon = temp.Write("alpha/terminal-icon.png", "png");
+        string copyIcon = temp.Combine("alpha-copy", "terminal-icon.png");
+
+        _wsl.Setup(wsl => wsl.GetAllDistros()).Returns([new WslInstance { Name = "alpha" }]);
+        _archives.Setup(archives => archives.GetAllArchives()).Returns([]);
+        _instances.Setup(instances => instances.GetFolder("alpha-copy")).Returns(copyDir);
+        _instances.Setup(instances => instances.GetVhdxSize("alpha")).Returns(100);
+        _instances.Setup(instances => instances.GetFreeSpace(copyDir)).Returns(10_000);
+        _instances.Setup(instances => instances.GetInstance("alpha")).Returns(new WslInstance { Name = "alpha", Family = "debian" });
+        _instances.Setup(instances => instances.HasIcon("alpha")).Returns(true);
+        _instances.Setup(instances => instances.GetIconPath("alpha")).Returns(sourceIcon);
+        _instances.Setup(instances => instances.GetIconPath("alpha-copy")).Returns(copyIcon);
+        _terminal.Setup(terminal => terminal.GetAppearance("alpha")).Returns(WslTheme.Default());
+        _terminal.Setup(terminal => terminal.GetProfileGuid("alpha-copy")).Returns("guid-copy");
+        _docker.Setup(docker => docker.GetDesktopState("alpha")).Returns("yes");
+        _docker.Setup(docker => docker.GetDesktopState("alpha-copy")).Returns("no");
+        _wsl.Setup(wsl => wsl.GetRunningNames()).Returns(["alpha"]);
+
+        DuplicateResponseDto response = _service.Duplicate(new DuplicateDto
+        {
+            SourceName = "alpha",
+            CopyName = "alpha-copy",
+        });
+
+        response.CopyName.Should().Be("alpha-copy");
+        _wsl.Verify(wsl => wsl.Terminate("alpha"), Times.Once);
+        _wsl.Verify(wsl => wsl.Start("alpha"), Times.Once);
+        _instances.Verify(instances => instances.SaveIcon("alpha-copy", sourceIcon), Times.Once);
+        _docker.Verify(docker => docker.SetDesktopState("alpha-copy"), Times.Once);
+        _docker.Verify(docker => docker.RestartDesktop(), Times.Once);
+        Directory.GetFiles(temp.Path, "alpha-copy-export.tar.gz").Should().BeEmpty();
+
+        _wsl.Setup(wsl => wsl.Export("alpha", It.IsAny<string>(), "tar.gz"))
+            .Throws(new WslSquadException(WslSquadErrorCode.WslExportFailed, "alpha", "export boom"));
+        _wsl.Setup(wsl => wsl.Start("alpha"))
+            .Throws(new InvalidOperationException("restart failed"));
+
+        Action act = () => _service.Duplicate(new DuplicateDto { SourceName = "alpha", CopyName = "alpha-copy" });
+
+        act.Should().Throw<WslSquadException>().Which.Code.Should().Be(WslSquadErrorCode.WslExportFailed);
+    }
+
     private void SetupBuildTarget(string folder)
     {
         _wsl.Setup(wsl => wsl.GetAllDistros()).Returns([]);

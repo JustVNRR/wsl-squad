@@ -4,6 +4,7 @@ using Moq;
 
 using WslSquad.Core.Dtos;
 using WslSquad.Core.Entities;
+using WslSquad.Core.Exceptions;
 using WslSquad.Core.Mappers;
 using WslSquad.Core.Repositories;
 using WslSquad.Core.Services;
@@ -122,5 +123,80 @@ public class FleetServiceTests
         File.Exists(Path.Combine(newRoot, "restored", "instance.json")).Should().BeTrue();
         File.Exists(Path.Combine(newRoot, "restored", ".wsl-squad")).Should().BeTrue();
         File.Exists(Path.Combine(oldRoot, "restored", "instance.json")).Should().BeFalse();
+    }
+
+    [Fact]
+    public void GetRoot_throws_working_folder_lost_when_saved_root_is_missing_and_no_home_matches()
+    {
+        using TemporaryDirectory temp = new();
+        string missing = temp.Combine("missing");
+        _config.Setup(config => config.GetSavedRoot()).Returns(missing);
+        _wsl.Setup(wsl => wsl.GetAllDistros()).Returns([]);
+
+        Action act = () => _service.GetRoot();
+
+        act.Should().Throw<WslSquadException>().Which.Code.Should().Be(WslSquadErrorCode.WorkingFolderLost);
+    }
+
+    [Fact]
+    public void GetRoot_recovers_single_marked_home_when_saved_root_is_missing()
+    {
+        using TemporaryDirectory temp = new();
+        string actualRoot = temp.Combine("recovered");
+        string instanceDir = Path.Combine(actualRoot, "alpha");
+        Directory.CreateDirectory(instanceDir);
+
+        _config.Setup(config => config.GetSavedRoot()).Returns(temp.Combine("gone"));
+        _wsl.Setup(wsl => wsl.GetAllDistros()).Returns([new WslInstance { Name = "alpha" }]);
+        _wsl.Setup(wsl => wsl.GetFolder("alpha")).Returns(instanceDir);
+        _instances.Setup(instances => instances.HasMarkerIn(instanceDir)).Returns(true);
+
+        string resolved = _service.GetRoot();
+
+        resolved.Should().Be(actualRoot);
+        _config.Verify(config => config.SaveRoot(actualRoot), Times.Once);
+    }
+
+    [Fact]
+    public void GetFleet_matches_parent_folder_case_insensitively_on_windows()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using TemporaryDirectory temp = new();
+        string instanceDir = temp.Combine("alpha");
+        Directory.CreateDirectory(instanceDir);
+        _config.Setup(config => config.GetSavedRoot()).Returns(temp.Path.ToUpperInvariant());
+        _wsl.Setup(wsl => wsl.GetAllDistros()).Returns([new WslInstance { Name = "alpha" }]);
+        _wsl.Setup(wsl => wsl.GetFolder("alpha")).Returns(instanceDir.ToLowerInvariant());
+        _instances.Setup(instances => instances.HasMarkerIn(instanceDir.ToLowerInvariant())).Returns(true);
+
+        _service.GetFleet().Should().Equal("alpha");
+    }
+
+    [Fact]
+    public void Migrate_removes_each_fleet_instance_with_archive_and_moves_root()
+    {
+        using TemporaryDirectory temp = new();
+        string oldRoot = temp.Combine("old");
+        string alphaDir = Path.Combine(oldRoot, "alpha");
+        string newRoot = temp.Combine("new");
+        Directory.CreateDirectory(alphaDir);
+
+        _config.Setup(config => config.GetSavedRoot()).Returns(oldRoot);
+        _wsl.Setup(wsl => wsl.GetAllDistros()).Returns([new WslInstance { Name = "alpha" }]);
+        _wsl.Setup(wsl => wsl.GetFolder("alpha")).Returns(alphaDir);
+        _instances.Setup(instances => instances.HasMarkerIn(alphaDir)).Returns(true);
+
+        MigrateResponseDto response = _service.Migrate(newRoot);
+
+        response.Moved.Should().Equal("alpha");
+        response.Target.Should().Be(newRoot);
+        _instanceService.Verify(service => service.Remove(It.Is<RemoveDto>(dto =>
+            dto.InstanceName == "alpha" && dto.ArchiveFirst)), Times.Once);
+        _archives.Verify(archives => archives.MoveTo(newRoot), Times.Once);
+        _config.Verify(config => config.SaveRoot(newRoot), Times.Once);
     }
 }

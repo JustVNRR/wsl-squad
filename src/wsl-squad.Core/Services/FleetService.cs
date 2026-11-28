@@ -1,5 +1,7 @@
-using WslSquad.Core.Exceptions;
+using System.Diagnostics;
+
 using WslSquad.Core.Dtos;
+using WslSquad.Core.Exceptions;
 using WslSquad.Core.Repositories;
 using WslSquad.Core.Validation;
 
@@ -88,6 +90,9 @@ public sealed class FleetService : IFleetService
     {
         string root = GetRoot();
         List<string> names = [];
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
 
         foreach (Entities.WslInstance distro in _wslRepository.GetAllDistros())
         {
@@ -103,7 +108,7 @@ public sealed class FleetService : IFleetService
                 continue;
             }
 
-            if ((Path.GetDirectoryName(folder) ?? string.Empty).TrimEnd('\\') != root.TrimEnd('\\'))
+            if (!string.Equals((Path.GetDirectoryName(folder) ?? string.Empty).TrimEnd('\\'), root.TrimEnd('\\'), comparison))
             {
                 continue;
             }
@@ -122,7 +127,7 @@ public sealed class FleetService : IFleetService
         bool created = !File.Exists(path);
         path = _configRepository.EnsureWslConfig();
 
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path)
+        using Process? _ = Process.Start(new ProcessStartInfo(path)
         {
             UseShellExecute = true,
         });
@@ -164,7 +169,8 @@ public sealed class FleetService : IFleetService
 
     private List<string> RootHomes()
     {
-        List<string> homes = [];
+        HashSet<string> homes = new(
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
         foreach (Entities.WslInstance distro in _wslRepository.GetAllDistros())
         {
@@ -181,13 +187,9 @@ public sealed class FleetService : IFleetService
             }
 
             string parent = Path.GetDirectoryName(folder) ?? string.Empty;
-
-            if (!homes.Contains(parent))
-            {
-                homes.Add(parent);
-            }
+            homes.Add(parent);
         }
 
-        return homes;
+        return [.. homes];
     }
 }

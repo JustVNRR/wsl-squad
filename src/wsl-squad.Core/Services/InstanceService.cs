@@ -1,13 +1,14 @@
-using WslSquad.Core.Exceptions;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json;
 
 using WslSquad.Core.Dtos;
 using WslSquad.Core.Entities;
+using WslSquad.Core.Exceptions;
+using WslSquad.Core.Formatting;
+using WslSquad.Core.Infrastructure;
 using WslSquad.Core.Mappers;
 using WslSquad.Core.Repositories;
-using WslSquad.Core.Infrastructure;
-using WslSquad.Core.Formatting;
 
 namespace WslSquad.Core.Services;
 
@@ -86,7 +87,8 @@ public sealed class InstanceService : IInstanceService
 
     public IReadOnlyList<WslOrphanDto> GetOrphans()
     {
-        List<string> claimed = [];
+        HashSet<string> claimed = new(
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
         foreach (WslInstance distro in _wslRepository.GetAllDistros())
         {
@@ -104,7 +106,9 @@ public sealed class InstanceService : IInstanceService
 
         foreach (string name in _instanceRepository.GetMarkedFolders())
         {
-            if (claimed.Contains(_instanceRepository.GetFolder(name)))
+            string folder = _instanceRepository.GetFolder(name);
+
+            if (claimed.Contains(folder.TrimEnd('\\')))
             {
                 continue;
             }
@@ -112,7 +116,7 @@ public sealed class InstanceService : IInstanceService
             rows.Add(new WslOrphanDto
             {
                 Name = name,
-                Path = _instanceRepository.GetFolder(name),
+                Path = folder,
                 Size = _instanceRepository.GetVhdxSize(name),
             });
         }
@@ -195,7 +199,8 @@ public sealed class InstanceService : IInstanceService
         {
             _dockerRepository.SetDesktopState(name);
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or FileNotFoundException)
+        catch (Exception exception) when (
+            exception is not WslSquadException and (IOException or InvalidOperationException or JsonException))
         {
             throw new WslSquadException(
                 WslSquadErrorCode.DockerSettingsWriteFailed,
@@ -235,7 +240,8 @@ public sealed class InstanceService : IInstanceService
         {
             _dockerRepository.RemoveDesktopState(name);
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or FileNotFoundException)
+        catch (Exception exception) when (
+            exception is not WslSquadException and (IOException or InvalidOperationException or JsonException))
         {
             throw new WslSquadException(
                 WslSquadErrorCode.DockerSettingsWriteFailed,
@@ -272,7 +278,7 @@ public sealed class InstanceService : IInstanceService
 
         foreach (WslInstance distro in _wslRepository.GetAllDistros())
         {
-            if (distro.Name == name)
+            if (string.Equals(distro.Name, name, StringComparison.OrdinalIgnoreCase))
             {
                 throw new WslSquadException(WslSquadErrorCode.InstanceAlreadyExists, name);
             }
@@ -293,6 +299,7 @@ public sealed class InstanceService : IInstanceService
         string tag = $"wsl-squad:{name}";
         string recipeName = dto.RecipeName ?? string.Empty;
         string imageRef;
+        bool builtImage = false;
         using AttachedConsoleScope console = new(dto.Interactive);
 
         if (dto.UseSavedImage)
@@ -316,95 +323,95 @@ public sealed class InstanceService : IInstanceService
             }
 
             _dockerRepository.Build(tag, dockerfile, dto.Context ?? string.Empty, dto.Interactive);
+            builtImage = true;
             imageRef = tag;
         }
 
         string installPath = _instanceRepository.GetFolder(name);
         string tarPath = Path.Combine(Path.GetDirectoryName(installPath) ?? string.Empty, $"{name}-rootfs.tar");
+        List<BuildNoticeDto> warnings = [];
 
         try
         {
-            _dockerRepository.ExportRootfs(imageRef, tarPath, dto.Interactive);
-
-            if (!Directory.Exists(installPath))
-            {
-                Directory.CreateDirectory(installPath);
-            }
-
-            _wslRepository.Import(name, installPath, tarPath, dto.Interactive);
-        }
-        catch
-        {
-            if (Directory.Exists(installPath))
-            {
-                Directory.Delete(installPath, recursive: true);
-            }
-
-            throw;
-        }
-        finally
-        {
-            TryDeleteFile(tarPath);
-        }
-
-        _instanceRepository.WriteMarker(name, "build");
-
-        WslInstance instance = new()
-        {
-            Name = name,
-            Family = _wslRepository.GetFamily(name) ?? string.Empty,
-            Theme = WslTheme.Default(),
-        };
-
-        try
-        {
-            _instanceRepository.SaveInstance(instance, string.Empty);
-        }
-        catch (Exception exception)
-        {
             try
             {
-                _wslRepository.Unregister(name);
-            }
-            catch (Exception unregisterException) when (
-                unregisterException is InvalidOperationException or IOException or UnauthorizedAccessException)
-            {
-                Trace.TraceWarning($"[InstanceService] Could not unregister '{name}' after the instance file failed: {unregisterException.Message}");
-            }
+                _dockerRepository.ExportRootfs(imageRef, tarPath, dto.Interactive);
 
-            try
+                if (!Directory.Exists(installPath))
+                {
+                    Directory.CreateDirectory(installPath);
+                }
+
+                _wslRepository.Import(name, installPath, tarPath, dto.Interactive);
+            }
+            catch
             {
                 if (Directory.Exists(installPath))
                 {
                     Directory.Delete(installPath, recursive: true);
                 }
+
+                throw;
             }
-            catch (Exception cleanupException) when (cleanupException is IOException or UnauthorizedAccessException)
+            finally
             {
-                Trace.TraceWarning($"[InstanceService] Could not remove '{installPath}' after the instance file failed: {cleanupException.Message}");
+                TryDeleteFile(tarPath);
             }
 
-            throw new WslSquadException(
-                WslSquadErrorCode.InstanceWriteFailed,
-                name,
-                exception.Message,
-                exception);
-        }
+            _instanceRepository.WriteMarker(name, "build");
 
-        List<BuildNoticeDto> warnings = [];
+            WslInstance instance = new()
+            {
+                Name = name,
+                Family = _wslRepository.GetFamily(name) ?? string.Empty,
+                Theme = WslTheme.Default(),
+            };
 
-        try
-        {
-            warnings.AddRange(ApplyLook(name, instance));
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or IOException)
-        {
-            warnings.Add(new BuildNoticeDto(BuildNoticeKind.LookFailed, name, exception.Message));
-        }
+            try
+            {
+                _instanceRepository.SaveInstance(instance, string.Empty);
+            }
+            catch (Exception exception)
+            {
+                try
+                {
+                    _wslRepository.Unregister(name);
+                }
+                catch (Exception unregisterException) when (
+                    unregisterException is InvalidOperationException or IOException or UnauthorizedAccessException)
+                {
+                    Trace.TraceWarning($"[InstanceService] Could not unregister '{name}' after the instance file failed: {unregisterException.Message}");
+                }
 
-        if (!dto.UseSavedImage)
-        {
-            if (dto.KeepImage)
+                try
+                {
+                    if (Directory.Exists(installPath))
+                    {
+                        Directory.Delete(installPath, recursive: true);
+                    }
+                }
+                catch (Exception cleanupException) when (cleanupException is IOException or UnauthorizedAccessException)
+                {
+                    Trace.TraceWarning($"[InstanceService] Could not remove '{installPath}' after the instance file failed: {cleanupException.Message}");
+                }
+
+                throw new WslSquadException(
+                    WslSquadErrorCode.InstanceWriteFailed,
+                    name,
+                    exception.Message,
+                    exception);
+            }
+
+            try
+            {
+                warnings.AddRange(ApplyLook(name, instance));
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or IOException)
+            {
+                warnings.Add(new BuildNoticeDto(BuildNoticeKind.LookFailed, name, exception.Message));
+            }
+
+            if (!dto.UseSavedImage && dto.KeepImage)
             {
                 string savePath = _dockerRepository.GetSavedImagePath(recipeName);
 
@@ -413,8 +420,13 @@ public sealed class InstanceService : IInstanceService
                     warnings.Add(new BuildNoticeDto(BuildNoticeKind.ImageSaveFailed, savePath));
                 }
             }
-
-            _dockerRepository.RemoveImage(tag);
+        }
+        finally
+        {
+            if (builtImage)
+            {
+                _dockerRepository.RemoveImage(tag);
+            }
         }
 
         WslRecipeStatus status = WslRecipeStatus.Ok;
@@ -468,6 +480,14 @@ public sealed class InstanceService : IInstanceService
         {
             _wslRepository.Terminate(instanceName);
         }
+        catch (WslSquadException exception)
+        {
+            throw new WslSquadException(
+                WslSquadErrorCode.RestartStopFailed,
+                instanceName,
+                exception.TechnicalDetail ?? exception.Code.ToString(),
+                exception);
+        }
         catch (InvalidOperationException exception)
         {
             throw new WslSquadException(
@@ -480,6 +500,14 @@ public sealed class InstanceService : IInstanceService
         try
         {
             _wslRepository.Start(instanceName);
+        }
+        catch (WslSquadException exception)
+        {
+            throw new WslSquadException(
+                WslSquadErrorCode.RestartStartFailed,
+                instanceName,
+                exception.TechnicalDetail ?? exception.Code.ToString(),
+                exception);
         }
         catch (InvalidOperationException exception)
         {
@@ -504,6 +532,18 @@ public sealed class InstanceService : IInstanceService
             try
             {
                 Archive(ArchiveDtoFor(name));
+            }
+            catch (WslSquadException exception) when (exception.Code == WslSquadErrorCode.InsufficientDiskSpace)
+            {
+                throw;
+            }
+            catch (WslSquadException exception)
+            {
+                throw new WslSquadException(
+                    WslSquadErrorCode.ArchiveFailed,
+                    null,
+                    exception.TechnicalDetail ?? exception.Code.ToString(),
+                    exception);
             }
             catch (Exception exception) when (exception is InvalidOperationException or IOException)
             {
@@ -546,6 +586,18 @@ public sealed class InstanceService : IInstanceService
             try
             {
                 Archive(ArchiveDtoFor(name));
+            }
+            catch (WslSquadException exception) when (exception.Code == WslSquadErrorCode.InsufficientDiskSpace)
+            {
+                throw;
+            }
+            catch (WslSquadException exception)
+            {
+                throw new WslSquadException(
+                    WslSquadErrorCode.CompactFailed,
+                    null,
+                    exception.TechnicalDetail ?? exception.Code.ToString(),
+                    exception);
             }
             catch (Exception exception) when (exception is InvalidOperationException or IOException)
             {
@@ -771,7 +823,7 @@ public sealed class InstanceService : IInstanceService
 
         if (freeBytes < diskBytes)
         {
-            string drive = (Path.GetPathRoot(Path.GetFullPath(archiveDir)) ?? string.Empty).TrimEnd(':');
+            string drive = (Path.GetPathRoot(Path.GetFullPath(archiveDir)) ?? string.Empty).TrimEnd('\\');
 
             throw new WslSquadException(
                 WslSquadErrorCode.InsufficientDiskSpace,
@@ -794,25 +846,27 @@ public sealed class InstanceService : IInstanceService
 
         WslInstance stored = _instanceRepository.GetInstance(name);
         WslTheme theme = stored.Theme ?? WslTheme.Default();
+        string parentDir = Path.GetDirectoryName(archiveDir) ?? string.Empty;
+        string stagingTar = Path.Combine(parentDir, $"{archiveName}.{Guid.NewGuid():N}.{format}.tmp");
+        bool faulted = false;
 
         try
         {
+            if (parentDir.Length > 0)
+            {
+                Directory.CreateDirectory(parentDir);
+            }
+
+            _wslRepository.Export(name, stagingTar, format);
+
             if (_archiveRepository.HasArchive(archiveName))
             {
                 _archiveRepository.DeleteArchive(archiveName);
             }
 
             _archiveRepository.EnsureFolder(archiveName);
-
-            try
-            {
-                _wslRepository.Export(name, archiveTar, format);
-            }
-            catch
-            {
-                TryDeleteFile(archiveTar);
-                throw;
-            }
+            Directory.CreateDirectory(archiveDir);
+            File.Move(stagingTar, archiveTar, overwrite: true);
 
             if (_instanceRepository.HasIcon(name))
             {
@@ -830,11 +884,17 @@ public sealed class InstanceService : IInstanceService
 
             _archiveRepository.SaveInstance(archive, _dockerRepository.GetDesktopState(name));
         }
+        catch
+        {
+            faulted = true;
+            TryDeleteFile(stagingTar);
+            throw;
+        }
         finally
         {
             if (stopped)
             {
-                _wslRepository.Start(name);
+                RestartAfterWork(name, faulted);
             }
         }
 
@@ -859,7 +919,7 @@ public sealed class InstanceService : IInstanceService
 
         foreach (WslInstance distro in _wslRepository.GetAllDistros())
         {
-            if (distro.Name == name)
+            if (string.Equals(distro.Name, name, StringComparison.OrdinalIgnoreCase))
             {
                 string registered = _wslRepository.GetFolder(name);
 
@@ -942,7 +1002,7 @@ public sealed class InstanceService : IInstanceService
 
         foreach (WslInstance distro in _wslRepository.GetAllDistros())
         {
-            if (distro.Name == copy)
+            if (string.Equals(distro.Name, copy, StringComparison.OrdinalIgnoreCase))
             {
                 throw new WslSquadException(WslSquadErrorCode.InstanceAlreadyExists, copy);
             }
@@ -950,7 +1010,7 @@ public sealed class InstanceService : IInstanceService
 
         foreach (WslInstance archive in _archiveRepository.GetAllArchives())
         {
-            if (archive.Name == copy)
+            if (string.Equals(archive.Name, copy, StringComparison.OrdinalIgnoreCase))
             {
                 throw new WslSquadException(WslSquadErrorCode.InstanceAlreadyExists, copy);
             }
@@ -963,7 +1023,7 @@ public sealed class InstanceService : IInstanceService
 
         if (freeBytes < needed)
         {
-            string drive = (Path.GetPathRoot(Path.GetFullPath(destination)) ?? string.Empty).TrimEnd(':');
+            string drive = (Path.GetPathRoot(Path.GetFullPath(destination)) ?? string.Empty).TrimEnd('\\');
 
             throw new WslSquadException(
                 WslSquadErrorCode.InsufficientDiskSpace,
@@ -990,6 +1050,7 @@ public sealed class InstanceService : IInstanceService
         }
 
         string tempTar = Path.Combine(Path.GetDirectoryName(destination) ?? string.Empty, $"{copy}-export.tar.gz");
+        bool faulted = false;
 
         try
         {
@@ -1026,13 +1087,18 @@ public sealed class InstanceService : IInstanceService
                 _dockerRepository.RestartDesktop();
             }
         }
+        catch
+        {
+            faulted = true;
+            throw;
+        }
         finally
         {
             TryDeleteFile(tempTar);
 
             if (stopped)
             {
-                _wslRepository.Start(source);
+                RestartAfterWork(source, faulted);
             }
         }
 
@@ -1183,6 +1249,25 @@ public sealed class InstanceService : IInstanceService
         }
 
         return dockerNames.Contains(name) ? "yes" : "no";
+    }
+
+    private void RestartAfterWork(string instanceName, bool faulted)
+    {
+        if (!faulted)
+        {
+            _wslRepository.Start(instanceName);
+
+            return;
+        }
+
+        try
+        {
+            _wslRepository.Start(instanceName);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Trace.TraceWarning($"[InstanceService] Could not restart '{instanceName}' after failure: {ex.Message}");
+        }
     }
 
     private static void TryDeleteFile(string path)
