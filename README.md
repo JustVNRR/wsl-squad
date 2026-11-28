@@ -1,5 +1,11 @@
 # Wsl Squad
 
+[![CI](https://github.com/JustVNRR/wsl-squad/actions/workflows/ci.yml/badge.svg)](https://github.com/JustVNRR/wsl-squad/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/JustVNRR/wsl-squad/actions/workflows/codeql.yml/badge.svg)](https://github.com/JustVNRR/wsl-squad/actions/workflows/codeql.yml)
+[![Release](https://img.shields.io/github/v/release/JustVNRR/wsl-squad)](https://github.com/JustVNRR/wsl-squad/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4)](global.json)
+
 Wsl Squad is a WSL distribution manager written in c#.
 
 It lets you build WSL instances from a Docker recipe, and lets you manage and
@@ -64,15 +70,15 @@ Browse [Releases](https://github.com/JustVNRR/wsl-squad/releases).
 ## Default Packs
 | Pack | Start here | Main targets |
 | :--- | :--- | :--- |
-| `oh_my_shell` | [The shell](src/distro/packs/oh_my_shell/README.md) | `wsl_config`, `wsl_status`, `env_*`, `packs_list` - and the whole shell: aliases, bindings, navigation, `fcheat`, `gmake` |
-| `oh_my_code` | [Claude Code](src/distro/packs/oh_my_code/README.md) | `claude_status`, `claude_profile`, `claude_edit_profiles`, `claude_project` |
-| `hide_my_ops` | [Project targets](src/distro/packs/hide_my_ops/README.md) | `docker_*`, `gh_pr_*` |
-| `oh_my_cloud` | [The Google Cloud CLI](src/distro/packs/oh_my_cloud/README.md) | `gcp_*`, `gcs_*`, `iam_*`, `bigquery_*`, `cloudrun_*`, `vm_*`, `artifact_registry_*` |
-| `oh_my_doc` | [Pandoc & PDF](src/distro/packs/oh_my_doc/README.md) | `pdf_from_md`, `pdf_open`, `docx_from_md`, `csl_from_catalog`, `font_from_*` |
-| `oh_my_py` | [Python](src/distro/packs/oh_my_py/README.md) | `lint*`, `test*` |
-| `hide_my_scaff` | [Scaffolding](src/distro/packs/hide_my_scaff/README.md) | `fnew`, `copier_project`, `cruft_project`, `ccds_project` |
-| `oh_my_peg` | [Vision & OCR](src/distro/packs/oh_my_peg/README.md) | — |
-| `oh_my_web` | [Firefox & VPN](src/distro/packs/oh_my_web/README.md) | `fox`, `pfox`, `fox_tweak_*`, `vpn_*` |
+| `oh_my_shell` | [The shell](Assets/packs/oh_my_shell/README.md) | `wsl_config`, `wsl_status`, `env_*`, `packs_list` - and the whole shell: aliases, bindings, navigation, `fcheat`, `gmake` |
+| `oh_my_code` | [Claude Code](Assets/packs/oh_my_code/README.md) | `claude_status`, `claude_profile`, `claude_edit_profiles`, `claude_project` |
+| `hide_my_ops` | [Project targets](Assets/packs/hide_my_ops/README.md) | `docker_*`, `gh_pr_*` |
+| `oh_my_cloud` | [The Google Cloud CLI](Assets/packs/oh_my_cloud/README.md) | `gcp_*`, `gcs_*`, `iam_*`, `bigquery_*`, `cloudrun_*`, `vm_*`, `artifact_registry_*` |
+| `oh_my_doc` | [Pandoc & PDF](Assets/packs/oh_my_doc/README.md) | `pdf_from_md`, `pdf_open`, `docx_from_md`, `csl_from_catalog`, `font_from_*` |
+| `oh_my_py` | [Python](Assets/packs/oh_my_py/README.md) | `lint*`, `test*` |
+| `hide_my_scaff` | [Scaffolding](Assets/packs/hide_my_scaff/README.md) | `fnew`, `copier_project`, `cruft_project`, `ccds_project` |
+| `oh_my_peg` | [Vision & OCR](Assets/packs/oh_my_peg/README.md) | — |
+| `oh_my_web` | [Firefox & VPN](Assets/packs/oh_my_web/README.md) | `fox`, `pfox`, `fox_tweak_*`, `vpn_*` |
 
 ---
 
@@ -82,7 +88,9 @@ Browse [Releases](https://github.com/JustVNRR/wsl-squad/releases).
 
 ```text
 wsl-squad/
-├── .github/workflows/            # release workflow
+├── .github/
+│   ├── workflows/                # CI, CodeQL, and release workflows
+│   └── dependabot.yml
 ├── src/
 │   ├── wsl-squad.Core/           # Entities, Dtos, Mappers, Repositories, Services
 │   ├── wsl-squad.Presentation/   # Workflows, CLI presenters, GUI view models, localization
@@ -91,7 +99,8 @@ wsl-squad/
 ├── tests/
 │   ├── wsl-squad.Core.Tests/
 │   ├── wsl-squad.Presentation.Tests/
-│   └── wsl-squad.UI.Cli.Tests/
+│   ├── wsl-squad.UI.Cli.Tests/
+│   └── wsl-squad.UI.Wpf.Tests/
 ├── Assets/                       # app.ico, fonts/, languages/, packs/, recipes/, themes/
 ├── scripts/                      # publish scripts; scaffold-sln.ps1 is local
 ├── installer/                    # Inno Setup sources; redist binaries are ignored
@@ -158,7 +167,6 @@ deleting the distro deletes all of it.
 
 ### Pack configuration (pack.conf)
 
-```text
 | Declaration | What it says |
 | :--- | :--- |
 | `PACK_DESCRIPTION` | the pack's description |
@@ -169,7 +177,7 @@ deleting the distro deletes all of it.
 | `PACK_OUTSIDE_APT` | the tools it installs outside apt, in `~/.local` |
 | `PACK_IDENTIFYING_VARS` | the variables refused in a shared `.env.global` |
 | `PACK_WELCOME` | the hint the onboarding prints once this pack is installed |
-```
+
 ---
 
 ## User Guide
