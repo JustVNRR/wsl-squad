@@ -17,7 +17,7 @@ public sealed partial class TerminalRepository
         public static IconDrawing Draw(string instanceName, string outputPath, IconDrawing? drawing)
         {
             IconPair pair = _palette[PaletteIndex(instanceName)];
-            string text = drawing?.Text is { Length: > 0 } given ? given : Letters(instanceName);
+            string text = !string.IsNullOrWhiteSpace(drawing?.Text) ? drawing.Text.Trim() : Letters(instanceName);
             string top = string.IsNullOrEmpty(drawing?.Top) ? pair.Top : drawing.Top;
             string bottom = string.IsNullOrEmpty(drawing?.Bottom) ? pair.Bottom : drawing.Bottom;
             string textColor = string.IsNullOrEmpty(drawing?.TextColor) ? pair.TextColor : drawing.TextColor;
@@ -52,9 +52,11 @@ public sealed partial class TerminalRepository
 
             using GraphicsPath probe = Monogram(text, family, 100);
             RectangleF probeBounds = probe.GetBounds();
-            float scale = Math.Min(
-                rect.Width * 0.74f / probeBounds.Width,
-                rect.Height * 0.74f / probeBounds.Height);
+            float scale = probeBounds.Width > 0 && probeBounds.Height > 0
+                ? Math.Min(
+                    rect.Width * 0.74f / probeBounds.Width,
+                    rect.Height * 0.74f / probeBounds.Height)
+                : 1f;
 
             using GraphicsPath monogram = Monogram(text, family, 100 * scale);
             RectangleF bounds = monogram.GetBounds();

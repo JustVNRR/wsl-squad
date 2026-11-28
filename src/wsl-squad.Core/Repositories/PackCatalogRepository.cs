@@ -86,7 +86,7 @@ public sealed class PackCatalogRepository : IPackCatalogRepository
             rewritten.Add($"PACK_DESCRIPTION := {description}");
         }
 
-        AtomicFile.WriteText(confFile, string.Join(Environment.NewLine, rewritten) + Environment.NewLine);
+        AtomicFile.WriteText(confFile, string.Join('\n', rewritten) + "\n");
     }
 
     public void CopyPack(string sourceName, string newName)

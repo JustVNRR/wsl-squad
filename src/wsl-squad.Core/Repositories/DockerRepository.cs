@@ -39,6 +39,11 @@ public sealed class DockerRepository : IDockerRepository
             throw new WslSquadException(WslSquadErrorCode.DockerOperationFailed, "load", output);
         }
 
+        return ParseLoadedImage(output, tarPath);
+    }
+
+    internal static string ParseLoadedImage(string output, string tarPath)
+    {
         foreach (string line in output.Split('\n'))
         {
             string text = line.Trim();
@@ -150,6 +155,9 @@ public sealed class DockerRepository : IDockerRepository
     private static readonly TimeSpan _dockerProbeTimeout =
         TimeSpan.FromSeconds(3);
 
+    private static readonly TimeSpan _dockerCheckTimeout =
+        TimeSpan.FromSeconds(5);
+
     private static readonly TimeSpan _dockerProbeInterval =
         TimeSpan.FromSeconds(1);
 
@@ -250,66 +258,12 @@ public sealed class DockerRepository : IDockerRepository
 
     private static bool IsDockerReady()
     {
-        try
-        {
-            using Process? process = Process.Start(new ProcessStartInfo
-            {
-                FileName = "docker",
-                ArgumentList = { "info" },
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            });
-
-            if (process is null)
-            {
-                return false;
-            }
-
-            Task<string> stdout = process.StandardOutput.ReadToEndAsync();
-            Task<string> stderr = process.StandardError.ReadToEndAsync();
-
-            if (!process.WaitForExit(
-                    (int)_dockerProbeTimeout.TotalMilliseconds))
-            {
-                try
-                {
-                    process.Kill(entireProcessTree: true);
-                    process.WaitForExit();
-                }
-                catch (InvalidOperationException ex)
-                {
-                    Trace.TraceWarning(
-                        $"[DockerRepository] Process already stopped: {ex.Message}");
-                }
-
-                return false;
-            }
-
-            Task.WaitAll(stdout, stderr);
-
-            return process.ExitCode == 0;
-        }
-        catch (System.ComponentModel.Win32Exception ex)
-        {
-            Trace.TraceWarning(
-                $"[DockerRepository] Cannot execute docker info: {ex.Message}");
-
-            return false;
-        }
-        catch (InvalidOperationException ex)
-        {
-            Trace.TraceWarning(
-                $"[DockerRepository] Docker readiness check failed: {ex.Message}");
-
-            return false;
-        }
+        return NativeCommand.Test("docker", ["info"], (int)_dockerProbeTimeout.TotalMilliseconds);
     }
 
     public bool TestRunning()
     {
-        return NativeCommand.Test("docker", ["info"]);
+        return NativeCommand.Test("docker", ["info"], (int)_dockerCheckTimeout.TotalMilliseconds);
     }
 
     public string GetSavedImagePath(string name)
@@ -322,8 +276,11 @@ public sealed class DockerRepository : IDockerRepository
         string root = Path.GetFullPath(Path.Combine(_assetsDir, "dockerimages"));
         string path = Path.GetFullPath(GetSavedImagePath(name));
         string prefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
 
-        if (!path.StartsWith(prefix, StringComparison.Ordinal) || !File.Exists(path))
+        if (!path.StartsWith(prefix, comparison) || !File.Exists(path))
         {
             return false;
         }
@@ -411,7 +368,7 @@ public sealed class DockerRepository : IDockerRepository
         AtomicFile.WriteText(path, config.ToJsonString(AtomicFile.JsonOptions));
     }
 
-    private static JsonObject? ReadDesktopSettings(string path)
+    internal static JsonObject? ReadDesktopSettings(string path)
     {
         if (path.Length == 0 || !File.Exists(path))
         {
@@ -426,10 +383,13 @@ public sealed class DockerRepository : IDockerRepository
                 {
                     AllowTrailingCommas = true,
                     CommentHandling = System.Text.Json.JsonCommentHandling.Skip,
-                })?.AsObject();
+                }) as JsonObject;
         }
-        catch (System.Text.Json.JsonException)
+        catch (Exception exception) when (
+            exception is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
         {
+            Trace.TraceWarning($"[DockerRepository] Could not read Docker Desktop settings '{path}': {exception.Message}");
+
             return null;
         }
     }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -6,6 +7,9 @@ namespace WslSquad.Core.Infrastructure;
 
 internal static class AtomicFile
 {
+    private static readonly ConcurrentDictionary<string, Lock> _writeLocks = new(
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -58,25 +62,29 @@ internal static class AtomicFile
             Directory.CreateDirectory(directory);
         }
 
-        string temporary = path + ".tmp";
+        string temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        Lock gate = _writeLocks.GetOrAdd(Path.GetFullPath(path), static _ => new Lock());
 
-        try
-        {
-            File.WriteAllText(temporary, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            File.Move(temporary, path, overwrite: true);
-        }
-        catch
+        lock (gate)
         {
             try
             {
-                File.Delete(temporary);
+                File.WriteAllText(temporary, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                File.Move(temporary, path, overwrite: true);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch
             {
-                Trace.TraceWarning($"[AtomicFile] Could not delete '{temporary}': {exception.Message}");
-            }
+                try
+                {
+                    File.Delete(temporary);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    Trace.TraceWarning($"[AtomicFile] Could not delete '{temporary}': {exception.Message}");
+                }
 
-            throw;
+                throw;
+            }
         }
     }
 

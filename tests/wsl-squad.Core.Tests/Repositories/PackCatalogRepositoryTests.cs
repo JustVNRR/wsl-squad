@@ -34,7 +34,9 @@ public class PackCatalogRepositoryTests
 
         repository.SavePackDescription("tools", "New");
 
-        File.ReadAllText(conf).Should().Contain("PACK_DESCRIPTION := New");
+        string updated = File.ReadAllText(conf);
+        updated.Should().Contain("PACK_DESCRIPTION := New");
+        updated.Contains('\r').Should().BeFalse();
     }
 
     [Fact]

@@ -87,14 +87,12 @@ public sealed class WslRepository : IWslRepository
 
     public IReadOnlyList<string> GetRunningNames()
     {
-        (int _, string output) = NativeCommand.Run("wsl.exe", ["--list", "--quiet", "--running"]);
+        (int exitCode, string output) = NativeCommand.Run(
+            "wsl.exe",
+            ["--list", "--quiet", "--running"],
+            includeError: false);
 
-        return
-        [
-            .. output
-                .Replace("\0", string.Empty, StringComparison.Ordinal)
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-        ];
+        return exitCode == 0 ? ParseLines(output) : [];
     }
 
     public void Import(string instanceName, string folder, string tarPath, bool interactive = false)
@@ -316,6 +314,16 @@ public sealed class WslRepository : IWslRepository
 
         (int _, string output) = NativeCommand.Run("wsl.exe", wslArguments, includeError: false);
 
+        return ParseLines(output);
+    }
+
+    public string GetFamily(string instanceName)
+    {
+        return ParseFamily(GetInInstance(instanceName, ["cat", "/etc/os-release"]));
+    }
+
+    internal static IReadOnlyList<string> ParseLines(string output)
+    {
         return
         [
             .. output
@@ -324,10 +332,8 @@ public sealed class WslRepository : IWslRepository
         ];
     }
 
-    public string GetFamily(string instanceName)
+    internal static string ParseFamily(IReadOnlyList<string> release)
     {
-        IReadOnlyList<string> release = GetInInstance(instanceName, ["cat", "/etc/os-release"]);
-
         if (release.Count == 0)
         {
             return string.Empty;
@@ -376,9 +382,17 @@ public sealed class WslRepository : IWslRepository
             .Replace("\r", "\n", StringComparison.Ordinal);
     }
 
-    private static string ToWslPath(string source)
+    internal static string ToWslPath(string source)
     {
-        string path = source.Replace('\\', '/');
+        string path = (source ?? string.Empty).Replace('\\', '/');
+
+        if (path.Length < 3 || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] != '/')
+        {
+            throw new WslSquadException(
+                WslSquadErrorCode.FileOperationFailed,
+                source,
+                "Only absolute Windows drive paths can be mapped into WSL.");
+        }
 
         return "/mnt/" + char.ToLowerInvariant(path[0]) + path[2..];
     }

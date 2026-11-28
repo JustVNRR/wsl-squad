@@ -93,7 +93,12 @@ public sealed class ConfigRepository : IConfigRepository
 
     public string CreateRecipe(string name)
     {
-        string slot = RecipeSlot(name);
+        string slot = Path.GetFullPath(RecipeSlot(name));
+
+        if (string.IsNullOrWhiteSpace(name) || !IsRecipePath(slot))
+        {
+            throw new WslSquadException(WslSquadErrorCode.RecipeSlotNotFound, name);
+        }
 
         if (Directory.Exists(slot) || File.Exists(slot))
         {
@@ -108,11 +113,16 @@ public sealed class ConfigRepository : IConfigRepository
     public string DuplicateRecipe(string sourcePath, string name)
     {
         string source = Path.GetFullPath(sourcePath);
-        string target = RecipeSlot(name);
+        string target = Path.GetFullPath(RecipeSlot(name));
 
         if (!Directory.Exists(source) || !IsRecipePath(source))
         {
             throw new WslSquadException(WslSquadErrorCode.RecipeSlotNotFound, source);
+        }
+
+        if (string.IsNullOrWhiteSpace(name) || !IsRecipePath(target))
+        {
+            throw new WslSquadException(WslSquadErrorCode.RecipeSlotNotFound, name);
         }
 
         if (Directory.Exists(target) || File.Exists(target))
@@ -308,8 +318,11 @@ public sealed class ConfigRepository : IConfigRepository
     private bool IsRecipePath(string path)
     {
         string root = RecipesRoot().TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
 
-        return path.StartsWith(root, StringComparison.Ordinal);
+        return path.StartsWith(root, comparison);
     }
 
     private static void CopyTree(string source, string target)

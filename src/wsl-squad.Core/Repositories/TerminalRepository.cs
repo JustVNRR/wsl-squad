@@ -808,7 +808,7 @@ public sealed partial class TerminalRepository : ITerminalRepository
         return GetWslGuids(instanceName).ProfileGuid ?? string.Empty;
     }
 
-    private static JsonObject? ReadTerminalJson(string path)
+    internal static JsonObject? ReadTerminalJson(string path)
     {
         if (path.Length == 0 || !File.Exists(path))
         {
@@ -819,8 +819,11 @@ public sealed partial class TerminalRepository : ITerminalRepository
         {
             return ParseObject(File.ReadAllText(path));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (
+            ex is IOException or UnauthorizedAccessException or JsonException or WslSquadException)
         {
+            Trace.TraceWarning($"[TerminalRepository] Could not read terminal JSON '{path}': {ex.Message}");
+
             return null;
         }
     }
@@ -833,7 +836,7 @@ public sealed partial class TerminalRepository : ITerminalRepository
             {
                 AllowTrailingCommas = true,
                 CommentHandling = JsonCommentHandling.Skip,
-            })?.AsObject()
+            }) as JsonObject
             ?? throw new WslSquadException(WslSquadErrorCode.CorruptState, null, "The file does not contain a JSON object.");
     }
 

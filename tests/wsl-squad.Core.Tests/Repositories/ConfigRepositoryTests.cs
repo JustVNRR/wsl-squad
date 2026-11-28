@@ -170,4 +170,31 @@ public class ConfigRepositoryTests
         act.Should().Throw<InvalidOperationException>();
     }
 
+    [Fact]
+    public void Refuses_to_create_a_recipe_outside_the_catalogue()
+    {
+        using TemporaryDirectory temp = new();
+        ConfigRepository repository = new(temp.Combine("assets"));
+
+        Action act = () => repository.CreateRecipe("../escape");
+
+        act.Should().Throw<WslSquadException>()
+            .Which.Code.Should().Be(WslSquadErrorCode.RecipeSlotNotFound);
+        Directory.Exists(temp.Combine("escape")).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Refuses_to_duplicate_a_recipe_outside_the_catalogue()
+    {
+        using TemporaryDirectory temp = new();
+        string source = temp.Write("assets/recipes/default/Dockerfile", "FROM alpine:3.20\n");
+        ConfigRepository repository = new(temp.Combine("assets"));
+
+        Action act = () => repository.DuplicateRecipe(Path.GetDirectoryName(source)!, "../escape");
+
+        act.Should().Throw<WslSquadException>()
+            .Which.Code.Should().Be(WslSquadErrorCode.RecipeSlotNotFound);
+        Directory.Exists(temp.Combine("escape")).Should().BeFalse();
+    }
+
 }

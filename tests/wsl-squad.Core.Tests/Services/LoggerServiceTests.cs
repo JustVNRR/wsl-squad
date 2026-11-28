@@ -53,4 +53,29 @@ public class LoggerServiceTests
 
         act.Should().NotThrow();
     }
+
+    [Fact]
+    public void Concurrent_writes_preserve_all_log_entries()
+    {
+        using TemporaryDirectory temp = new();
+        string path = temp.Combine("wsl-squad.log");
+        LoggerService logger = new(path);
+
+        Parallel.For(0, 32, index =>
+        {
+            logger.Write(new LogEntryDto
+            {
+                When = DateTime.UtcNow,
+                Level = "INFO",
+                Message = $"entry-{index}",
+            });
+        });
+
+        string content = File.ReadAllText(path);
+
+        for (int index = 0; index < 32; index++)
+        {
+            content.Should().Contain($"entry-{index}");
+        }
+    }
 }
