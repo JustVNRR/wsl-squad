@@ -49,7 +49,7 @@ public sealed class DialogInstanceInteraction : IInstanceInteraction
 
     public RemoveDto? PromptRemove(string instanceName, bool replacesArchive)
     {
-        return _dialogs.ShowRemove(new RemoveViewModel(instanceName));
+        return _dialogs.ShowRemove(new RemoveViewModel(instanceName, replacesArchive));
     }
 
     public RestoreDto? PromptRestore(string archiveName, IReadOnlyList<string> takenNames)

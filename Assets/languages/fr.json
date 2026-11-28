@@ -180,6 +180,7 @@
     "DockerRestartStarted": "démarré",
     "DockerRestartPending": "redémarrage en attente",
     "ErrorInvalidFleetTarget": "Cible de flotte invalide.",
+    "ErrorNoDestination": "Aucune destination n'a été indiquée.",
     "ErrorInstanceAlreadyExists": "Une instance nommée '{0}' existe déjà.",
     "ErrorInstallFolderNotEmpty": "Le dossier d'installation '{0}' existe déjà et n'est pas vide.",
     "ErrorDockerUnavailable": "Docker Desktop n'est pas en cours d'exécution et n'a pas pu être démarré.",

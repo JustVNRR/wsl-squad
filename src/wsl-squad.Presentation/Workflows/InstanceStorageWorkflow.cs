@@ -38,7 +38,7 @@ public sealed class InstanceStorageWorkflow : WorkflowBase
 
         string instance = name!;
         bool replacesArchive = rows.Any(row =>
-            row.IsArchive && row.Name == $"{instance}_archive");
+            row.IsArchive && string.Equals(row.Name, $"{instance}_archive", StringComparison.OrdinalIgnoreCase));
         ArchiveDto? request = _interaction.PromptArchive(instance, replacesArchive);
 
         if (request is null)
@@ -54,7 +54,7 @@ public sealed class InstanceStorageWorkflow : WorkflowBase
 
             return WorkflowResults.Success(instance, response);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<ArchiveResponseDto>(instance, exception.ToMessage());
         }
@@ -84,7 +84,7 @@ public sealed class InstanceStorageWorkflow : WorkflowBase
 
         string instance = name!;
         bool replacesArchive = rows.Any(row =>
-            row.IsArchive && row.Name == $"{instance}_archive");
+            row.IsArchive && string.Equals(row.Name, $"{instance}_archive", StringComparison.OrdinalIgnoreCase));
         CompactDto? request = _interaction.PromptCompact(instance, replacesArchive);
 
         if (request is null)
@@ -100,7 +100,7 @@ public sealed class InstanceStorageWorkflow : WorkflowBase
 
             return WorkflowResults.Success(instance, response);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<CompactResponseDto>(instance, exception.ToMessage());
         }
@@ -147,7 +147,7 @@ public sealed class InstanceStorageWorkflow : WorkflowBase
 
             return WorkflowResults.Success(instance, response);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<RestoreResponseDto>(instance, exception.ToMessage());
         }
@@ -182,7 +182,7 @@ public sealed class InstanceStorageWorkflow : WorkflowBase
 
             return WorkflowResults.Success(archive, response);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<DeleteArchiveResponseDto>(archive, exception.ToMessage());
         }

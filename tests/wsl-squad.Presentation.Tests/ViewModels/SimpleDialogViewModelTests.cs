@@ -5,6 +5,7 @@ using WslSquad.Presentation.Gui.ViewModels;
 
 namespace WslSquad.Presentation.Tests.ViewModels;
 
+[Collection("Localizer state")]
 public class SimpleDialogViewModelTests
 {
     [Fact]
@@ -100,7 +101,11 @@ public class SimpleDialogViewModelTests
     public void Remove_needs_the_name_typed_back()
     {
         RemoveViewModel viewModel = new("alpha");
+        viewModel.ReplacesArchive.Should().BeFalse();
         viewModel.ConfirmCommand.CanExecute(null).Should().BeFalse();
+
+        RemoveViewModel replacing = new("alpha", replacesArchive: true);
+        replacing.ReplacesArchive.Should().BeTrue();
 
         viewModel.Typed = "ALPHA";
         viewModel.ConfirmCommand.CanExecute(null).Should().BeTrue();

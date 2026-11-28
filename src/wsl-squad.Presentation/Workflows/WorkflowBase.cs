@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 using WslSquad.Core.Dtos;
 using WslSquad.Core.Services;
 using WslSquad.Presentation.Localization;
@@ -18,6 +20,11 @@ public abstract class WorkflowBase
 
     protected Action<string>? ExecutionStarted { get; }
 
+    internal static bool IsHandledFailure(Exception exception)
+    {
+        return exception is InvalidOperationException or IOException or UnauthorizedAccessException or Win32Exception;
+    }
+
     protected async Task<(IReadOnlyList<WslIndexDto> Rows, WorkflowResult<T>? Error)> LoadRowsAsync<T>()
     {
         try
@@ -26,7 +33,7 @@ public abstract class WorkflowBase
 
             return (rows, null);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (IsHandledFailure(exception))
         {
             return ([], WorkflowResults.Failed<T>(string.Empty, exception.ToMessage()));
         }
@@ -63,7 +70,7 @@ public abstract class WorkflowBase
         if (!string.IsNullOrEmpty(target))
         {
             if (rows.Count > 0 &&
-                !rows.Any(row => row.IsArchive == archives && row.Name == target))
+                !rows.Any(row => row.IsArchive == archives && string.Equals(row.Name, target, StringComparison.OrdinalIgnoreCase)))
             {
                 return (null, WorkflowResults.Failed<T>(
                     target,

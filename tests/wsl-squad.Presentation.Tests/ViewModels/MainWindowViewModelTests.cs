@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 using FluentAssertions;
 
 using Moq;
@@ -5,12 +7,14 @@ using Moq;
 using WslSquad.Core.Dtos;
 using WslSquad.Core.Services;
 using WslSquad.Presentation.Gui.Ports;
+using WslSquad.Presentation.Localization;
 using WslSquad.Presentation.Tests.Support;
 using WslSquad.Presentation.Gui.ViewModels;
 
 namespace WslSquad.Presentation.Tests.ViewModels;
 
-public class MainWindowViewModelTests
+[Collection("Localizer state")]
+public sealed class MainWindowViewModelTests : IDisposable
 {
     private readonly Mock<IInstanceService> _instance = new();
     private readonly Mock<IFleetService> _fleet = new();
@@ -373,5 +377,64 @@ public class MainWindowViewModelTests
             new InstanceCommandParameter("alpha", WslCommandKind.Remove));
 
         _instance.Verify(service => service.Remove(request), Times.Once);
+    }
+
+    [Fact]
+    public async Task Load_and_workflow_handle_win32_and_io_exceptions()
+    {
+        _fleet.Setup(fleet => fleet.GetRoot()).Throws(new Win32Exception("missing"));
+
+        await _viewModel.RefreshCommand.ExecuteAsync(null);
+
+        _dialogs.Errors.Should().ContainSingle();
+
+        _instance.Setup(service => service.Open("alpha")).Throws(new IOException("pipe broken"));
+
+        await _viewModel.RunRowCommand.ExecuteAsync(
+            new InstanceCommandParameter("alpha", WslCommandKind.Shell));
+
+        _dialogs.Errors.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void Theme_uses_localized_variant_name_in_french()
+    {
+        Localizer.Instance.SetLanguage("fr");
+
+        try
+        {
+            _viewModel.ThemeCommand.Execute(null);
+
+            _logger.Entries.Should().Contain(entry =>
+                entry.Message != null &&
+                entry.Message.Contains("clair", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Localizer.Instance.SetLanguage(Localizer.English);
+        }
+    }
+
+    [Fact]
+    public void Dispose_detaches_localizer_subscription()
+    {
+        _viewModel.Dispose();
+        _instance.Invocations.Clear();
+
+        Localizer.Instance.SetLanguage("fr");
+
+        try
+        {
+            _instance.Verify(service => service.GetAll(), Times.Never);
+        }
+        finally
+        {
+            Localizer.Instance.SetLanguage(Localizer.English);
+        }
+    }
+
+    public void Dispose()
+    {
+        _viewModel.Dispose();
     }
 }

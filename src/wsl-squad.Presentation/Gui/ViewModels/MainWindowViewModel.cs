@@ -13,7 +13,7 @@ using WslSquad.Presentation.Localization;
 
 namespace WslSquad.Presentation.Gui.ViewModels;
 
-public sealed partial class MainWindowViewModel : BaseViewModel
+public sealed partial class MainWindowViewModel : BaseViewModel, IDisposable
 {
     private readonly IInstanceService _instance;
     private readonly IFleetService _fleet;
@@ -24,6 +24,7 @@ public sealed partial class MainWindowViewModel : BaseViewModel
     private readonly InstanceWorkflow _workflow;
     private readonly FleetWorkflow _fleetWorkflow;
     private readonly ILoggerService _logger;
+    private int _loadVersion;
     private bool InFlight { get; set; }
 
     [ObservableProperty]
@@ -304,8 +305,9 @@ public sealed partial class MainWindowViewModel : BaseViewModel
 
         Variant = other;
         string setName = ColourSet.Length > 0 ? ColourSet : Localizer.Instance["DefaultOption"];
+        string variantName = Localizer.Instance[other == "Light" ? "ThemeLight" : "ThemeDark"].ToLowerInvariant();
         SetStatus(
-            Localizer.Instance.Format("StatusWindowWears", setName, other.ToLowerInvariant()),
+            Localizer.Instance.Format("StatusWindowWears", setName, variantName),
             false);
     }
 
@@ -493,7 +495,7 @@ public sealed partial class MainWindowViewModel : BaseViewModel
             }
         }
         catch (Exception exception) when (
-            exception is InvalidOperationException or IOException or UnauthorizedAccessException)
+            exception is InvalidOperationException or IOException or UnauthorizedAccessException or Win32Exception)
         {
             SetStatus(
                 Localizer.Instance.Format(
@@ -519,10 +521,17 @@ public sealed partial class MainWindowViewModel : BaseViewModel
 
     private async Task LoadAsync(bool announce = true)
     {
+        int version = Interlocked.Increment(ref _loadVersion);
+
         try
         {
             (string root, IReadOnlyList<WslIndexDto> rows) = await Task.Run(
                 () => (_fleet.GetRoot(), _instance.GetAll()));
+
+            if (version != Volatile.Read(ref _loadVersion))
+            {
+                return;
+            }
 
             Root = root;
             Rows.Clear();
@@ -543,8 +552,14 @@ public sealed partial class MainWindowViewModel : BaseViewModel
                     false);
             }
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (
+            exception is InvalidOperationException or IOException or UnauthorizedAccessException or Win32Exception)
         {
+            if (version != Volatile.Read(ref _loadVersion))
+            {
+                return;
+            }
+
             SetStatus(
                 Localizer.Instance.Format("StatusReadingError", exception.ToMessage()),
                 true);
@@ -560,7 +575,16 @@ public sealed partial class MainWindowViewModel : BaseViewModel
 
         OnPropertyChanged(nameof(ThemeTooltip));
         OnPropertyChanged(nameof(RootLine));
-        _ = LoadAsync(announce: false);
+
+        if (!IsLocked)
+        {
+            _ = LoadAsync(announce: false);
+        }
+    }
+
+    public void Dispose()
+    {
+        Localizer.Instance.PropertyChanged -= OnLocalizerChanged;
     }
 
     private void SetBusy(bool busy, string? message)

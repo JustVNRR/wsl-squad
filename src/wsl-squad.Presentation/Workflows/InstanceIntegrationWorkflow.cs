@@ -63,7 +63,7 @@ public sealed class InstanceIntegrationWorkflow : WorkflowBase
 
         if (!string.IsNullOrEmpty(target))
         {
-            WslIndexDto? row = live.Find(item => item.Name == target);
+            WslIndexDto? row = live.Find(item => string.Equals(item.Name, target, StringComparison.OrdinalIgnoreCase));
 
             if (row is null)
             {
@@ -128,7 +128,7 @@ public sealed class InstanceIntegrationWorkflow : WorkflowBase
 
             return WorkflowResults.Success(name, response);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<TResponse>(name, exception.ToMessage());
         }

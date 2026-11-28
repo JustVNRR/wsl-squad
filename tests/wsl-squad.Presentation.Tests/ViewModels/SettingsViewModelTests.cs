@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 using FluentAssertions;
 
 using Moq;
@@ -402,6 +404,57 @@ public class SettingsViewModelTests
         viewModel.OpenLanguage("en");
 
         _languages.Opened.Should().Contain("en");
+    }
+
+    [Fact]
+    public void Duplicate_pack_reports_argument_exception()
+    {
+        SettingsViewModel viewModel = Create();
+        _dialogs.PackDuplicateAnswer = ("bad", "desc");
+        _catalogue.Setup(catalogue => catalogue.CreatePack(It.IsAny<CreatePackDto>()))
+            .Throws(new ArgumentException("invalid pack"));
+
+        viewModel.DuplicatePack();
+
+        viewModel.CatalogueError.Should().Contain("invalid pack");
+    }
+
+    [Fact]
+    public void Theme_upload_font_export_and_open_errors_are_captured()
+    {
+        Mock<IUiThemeService> themeService = new();
+        themeService.Setup(service => service.GetTheme()).Returns(new UiThemeSettings
+        {
+            FontFamily = "VT323",
+            FontSize = 15,
+            ColourSet = "amber",
+            ColourVariant = "Dark",
+        });
+        themeService.Setup(service => service.GetColorThemes()).Returns(["amber"]);
+        themeService.Setup(service => service.GetFontChoices()).Returns(["VT323"]);
+        themeService.Setup(service => service.ThemeFileFor("amber")).Returns("amber.xaml");
+        themeService.Setup(service => service.ThemePathFor("amber")).Returns("/themes/amber.xaml");
+        themeService.Setup(service => service.UploadFont(It.IsAny<string>())).Throws(new IOException("bad font"));
+        themeService.Setup(service => service.OpenTheme("amber")).Throws(new Win32Exception("no editor"));
+        themeService.Setup(service => service.ExportTheme("/themes/amber.xaml", "/out/amber.xaml"))
+            .Throws(new IOException("disk full"));
+
+        SettingsViewModel viewModel = new(
+            themeService.Object,
+            _languages,
+            _catalogue.Object,
+            _fleet.Object,
+            _dialogs);
+
+        viewModel.UploadFont("/tmp/font.ttf").Should().BeNull();
+        viewModel.ThemeError.Should().Contain("bad font");
+
+        viewModel.OpenTheme("amber");
+        viewModel.ThemeError.Should().Contain("no editor");
+
+        _dialogs.SaveFileAnswer = "/out/amber.xaml";
+        viewModel.ExportThemeCommand.Execute(null);
+        viewModel.ThemeError.Should().Contain("disk full");
     }
 
     private SettingsViewModel Create()

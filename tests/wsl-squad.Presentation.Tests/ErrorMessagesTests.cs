@@ -6,6 +6,7 @@ using WslSquad.Presentation.Localization;
 
 namespace WslSquad.Presentation.Tests;
 
+[Collection("Localizer state")]
 public class ErrorMessagesTests
 {
     [Fact]
@@ -46,5 +47,18 @@ public class ErrorMessagesTests
         InvalidOperationException exception = new("legacy");
 
         exception.ToMessage().Should().Be("legacy");
+    }
+
+    [Fact]
+    public void Every_error_code_formats_a_non_empty_user_message()
+    {
+        foreach (WslSquadErrorCode code in Enum.GetValues<WslSquadErrorCode>())
+        {
+            WslSquadException exception = new(code, "alpha", "detail");
+            string message = exception.ToMessage();
+
+            message.Should().NotBeNullOrWhiteSpace($"code {code} should map to a message");
+            message.Should().NotBe(code.ToString(), $"code {code} should not leak its raw enum name");
+        }
     }
 }

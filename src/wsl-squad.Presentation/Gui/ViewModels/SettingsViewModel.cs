@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -315,7 +317,20 @@ public sealed partial class SettingsViewModel : BaseViewModel
 
     public string? UploadFont(string source)
     {
-        string? family = _ui.UploadFont(source);
+        ThemeError = string.Empty;
+        string? family;
+
+        try
+        {
+            family = _ui.UploadFont(source);
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
+        {
+            ThemeError = Localizer.Instance.Format("ThemeUploadFailed", exception.ToMessage());
+
+            return null;
+        }
 
         if (family is null)
         {
@@ -367,7 +382,7 @@ public sealed partial class SettingsViewModel : BaseViewModel
             AddColour(uploaded);
         }
         catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+            exception is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
         {
             ThemeError = Localizer.Instance.Format("ThemeUploadFailed", exception.ToMessage());
         }
@@ -376,13 +391,31 @@ public sealed partial class SettingsViewModel : BaseViewModel
     private void PickExportTheme()
     {
         string name = SelectedColour;
+
+        if (name.Length == 0)
+        {
+            return;
+        }
+
         string proposed = _ui.ThemeFileFor(name);
         string? target = _dialogs.PickSaveFile(
             Localizer.Instance.Format("FileDialogSave", proposed), proposed);
 
-        if (target is not null)
+        if (target is null)
+        {
+            return;
+        }
+
+        ThemeError = string.Empty;
+
+        try
         {
             _ui.ExportTheme(_ui.ThemePathFor(name), target);
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
+        {
+            ThemeError = exception.ToMessage();
         }
     }
 
@@ -396,12 +429,17 @@ public sealed partial class SettingsViewModel : BaseViewModel
             return;
         }
 
+        ThemeError = string.Empty;
+
         try
         {
             _ui.DeleteTheme(name);
         }
-        catch (InvalidOperationException)
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
         {
+            ThemeError = exception.ToMessage();
+
             return;
         }
 
@@ -423,11 +461,14 @@ public sealed partial class SettingsViewModel : BaseViewModel
             return;
         }
 
+        ThemeError = string.Empty;
+
         try
         {
             _ui.OpenTheme(name);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (
+            exception is InvalidOperationException or IOException or UnauthorizedAccessException or Win32Exception)
         {
             ThemeError = Localizer.Instance.Format("FileDidNotOpen", exception.ToMessage());
         }
@@ -476,7 +517,7 @@ public sealed partial class SettingsViewModel : BaseViewModel
             RefreshLanguages(uploaded);
         }
         catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+            exception is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
         {
             LanguageError = Localizer.Instance.Format("LanguageUploadFailed", exception.ToMessage());
         }
@@ -508,7 +549,7 @@ public sealed partial class SettingsViewModel : BaseViewModel
             _languages.ExportLanguage(code, target);
         }
         catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+            exception is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
         {
             LanguageError = Localizer.Instance.Format("LanguageExportFailed", exception.ToMessage());
         }
@@ -535,7 +576,7 @@ public sealed partial class SettingsViewModel : BaseViewModel
             _languages.DeleteLanguage(code);
         }
         catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+            exception is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
         {
             LanguageError = Localizer.Instance.Format("LanguageDeleteFailed", exception.ToMessage());
 
@@ -575,7 +616,7 @@ public sealed partial class SettingsViewModel : BaseViewModel
             _languages.OpenLanguage(code);
         }
         catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+            exception is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
         {
             LanguageError = Localizer.Instance.Format("FileDidNotOpen", exception.ToMessage());
         }
@@ -630,11 +671,14 @@ public sealed partial class SettingsViewModel : BaseViewModel
             return;
         }
 
+        CatalogueError = string.Empty;
+
         try
         {
             _catalogue.OpenPackFolder(row.Name);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (
+            exception is InvalidOperationException or IOException or UnauthorizedAccessException or Win32Exception)
         {
             CatalogueError = Localizer.Instance.Format("FolderDidNotOpen", exception.ToMessage());
         }
@@ -668,7 +712,8 @@ public sealed partial class SettingsViewModel : BaseViewModel
                 Description = duplicate.Description,
             });
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {
             CatalogueError = Localizer.Instance.Format("PackNotDuplicated", exception.ToMessage());
 
@@ -708,7 +753,8 @@ public sealed partial class SettingsViewModel : BaseViewModel
         {
             _catalogue.DeletePack(row.Name);
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             CatalogueError = Localizer.Instance.Format("PackNotRemoved", exception.ToMessage());
 

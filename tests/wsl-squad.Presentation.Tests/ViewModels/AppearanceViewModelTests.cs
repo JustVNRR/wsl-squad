@@ -2,10 +2,12 @@ using FluentAssertions;
 
 using WslSquad.Core.Dtos;
 using WslSquad.Presentation.Gui.ViewModels;
+using WslSquad.Presentation.Localization;
 using WslSquad.Presentation.Tests.Support;
 
 namespace WslSquad.Presentation.Tests.ViewModels;
 
+[Collection("Localizer state")]
 public class AppearanceViewModelTests
 {
     [Fact]
@@ -77,6 +79,45 @@ public class AppearanceViewModelTests
 
         viewModel.ImagePath.Should().Be("/tmp/icon.png");
         dialogs.LastOpenFile!.Value.Filter.Should().Contain("*.png");
+    }
+
+    [Fact]
+    public void Appearance_selects_the_current_color_pair_even_in_french()
+    {
+        Localizer.Instance.SetLanguage("fr");
+
+        try
+        {
+            SetAppearanceViewModel viewModel = new(
+                "alpha",
+                new GetAppearanceResponseDto
+                {
+                    Font = "VT323",
+                    ColourScheme = "One Half Dark",
+                    Icon = new WslIconDto
+                    {
+                        Text = "AL",
+                        Top = "#3B82F6",
+                        Bottom = "#2563EB",
+                        TextColor = "#FFFFFF",
+                    },
+                    IconPath = string.Empty,
+                },
+                ["VT323"],
+                [new WslColorSchemeDto { Name = "One Half Dark" }],
+                [
+                    new WslIconPairDto { Name = "orange", Top = "#CF7040", Bottom = "#B95E30", TextColor = "#FFFFFF" },
+                    new WslIconPairDto { Name = "blue", Top = "#3B82F6", Bottom = "#2563EB", TextColor = "#FFFFFF" },
+                ],
+                new TestDialogService());
+
+            viewModel.PairIndex.Should().Be(1);
+            viewModel.SelectedPair!.Pair.Name.Should().Be("blue");
+        }
+        finally
+        {
+            Localizer.Instance.SetLanguage(Localizer.English);
+        }
     }
 
     private static SetAppearanceViewModel Create(TestDialogService? dialogs = null)

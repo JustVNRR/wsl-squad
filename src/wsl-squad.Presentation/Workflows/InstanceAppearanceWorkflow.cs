@@ -38,7 +38,7 @@ public sealed class InstanceAppearanceWorkflow : WorkflowBase
         {
             context = await Task.Run(() => Service.GetAppearanceContext(instance));
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<SetAppearanceResponseDto>(instance, exception.ToMessage());
         }
@@ -70,7 +70,7 @@ public sealed class InstanceAppearanceWorkflow : WorkflowBase
 
             return WorkflowResults.Success(instance, result);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<SetAppearanceResponseDto>(instance, exception.ToMessage());
         }

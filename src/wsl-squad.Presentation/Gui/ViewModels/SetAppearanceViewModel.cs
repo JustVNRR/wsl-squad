@@ -56,18 +56,26 @@ public sealed partial class SetAppearanceViewModel : BaseViewModel
         IconText = appearance.Icon?.Text ?? string.Empty;
 
         List<LookPairRow> pairRows = [];
-        foreach (WslIconPairDto pair in pairs)
+        int currentPair = -1;
+
+        for (int index = 0; index < pairs.Count; index++)
         {
+            WslIconPairDto pair = pairs[index];
             bool current = appearance.Icon is not null &&
-                           pair.Top == appearance.Icon.Top &&
-                           pair.Bottom == appearance.Icon.Bottom;
+                           string.Equals(pair.Top, appearance.Icon.Top, StringComparison.OrdinalIgnoreCase) &&
+                           string.Equals(pair.Bottom, appearance.Icon.Bottom, StringComparison.OrdinalIgnoreCase);
+
+            if (current && currentPair < 0)
+            {
+                currentPair = index;
+            }
+
             pairRows.Add(new LookPairRow(pair, current ? $"{pair.Name}{Localizer.Instance["CurrentSuffix"]}" : pair.Name ?? string.Empty));
         }
 
         Pairs = pairRows;
         PairLabels = [.. pairRows.Select(row => row.Label)];
-        PairIndex = pairRows.FindIndex(row => row.Label.EndsWith("(current)", StringComparison.Ordinal));
-        PairIndex = Math.Max(0, PairIndex);
+        PairIndex = Math.Max(0, currentPair);
 
         List<LookFontRow> fontRows = [];
         List<string> fontNames = [.. fonts];

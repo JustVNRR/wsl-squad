@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 
@@ -194,7 +195,7 @@ public sealed partial class BuildViewModel : BaseViewModel
         {
             _instance.OpenInEditor(row.Path ?? string.Empty);
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or Win32Exception)
         {
             Trace.TraceWarning($"[BuildViewModel] Failed to open the recipe: {ex.Message}");
         }

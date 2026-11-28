@@ -17,14 +17,17 @@ public sealed partial class RemoveViewModel : BaseViewModel
     [ObservableProperty]
     public partial bool ArchiveFirst { get; set; }
 
-    public RemoveViewModel(string name)
+    public RemoveViewModel(string name, bool replacesArchive = false)
     {
         _name = name;
+        ReplacesArchive = replacesArchive;
         ConfirmCommand = new RelayCommand(Confirm, CanConfirm);
         Typed = string.Empty;
     }
 
     public string Lead => Localizer.Instance.Format("LeadRemove", _name).ToUpperInvariant();
+
+    public bool ReplacesArchive { get; }
 
     public RemoveDto? Result { get; private set; }
 

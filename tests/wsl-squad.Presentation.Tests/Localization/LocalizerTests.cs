@@ -6,6 +6,7 @@ using WslSquad.Presentation.Tests.Support;
 
 namespace WslSquad.Presentation.Tests.Localization;
 
+[Collection("Localizer state")]
 public class LocalizerTests
 {
     [Fact]

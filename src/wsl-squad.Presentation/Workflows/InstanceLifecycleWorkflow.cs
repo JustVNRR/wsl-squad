@@ -14,26 +14,31 @@ public sealed class InstanceLifecycleWorkflow : WorkflowBase
         _interaction = interaction;
     }
 
-    public async Task<WorkflowResult<BuildResponseDto>> BuildAsync(BuildDto request)
+    public Task<WorkflowResult<BuildResponseDto>> BuildAsync(BuildDto request)
     {
+        return ExecuteBuildAsync(Service, request, ExecutionStarted);
+    }
+
+    internal static async Task<WorkflowResult<BuildResponseDto>> ExecuteBuildAsync(
+        IInstanceService service,
+        BuildDto request,
+        Action<string>? executionStarted = null)
+    {
+        ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(request);
 
         string name = request.Name ?? string.Empty;
-        ExecutionStarted?.Invoke(Localizer.Instance.Format("ProgressBuilding", name));
+        executionStarted?.Invoke(Localizer.Instance.Format("ProgressBuilding", name));
 
         try
         {
-            BuildResponseDto response = await Task.Run(() => Service.Build(request));
+            BuildResponseDto response = await Task.Run(() => service.Build(request));
 
             try
             {
-                await Task.Run(() => Service.Open(name));
+                await Task.Run(() => service.Open(name));
             }
-            catch (Exception exception) when (
-                exception is InvalidOperationException
-                    or IOException
-                    or UnauthorizedAccessException
-                    or System.ComponentModel.Win32Exception)
+            catch (Exception exception) when (IsHandledFailure(exception))
             {
                 List<BuildNoticeDto> notices =
                 [
@@ -49,11 +54,7 @@ public sealed class InstanceLifecycleWorkflow : WorkflowBase
 
             return WorkflowResults.Success(name, response);
         }
-        catch (Exception exception) when (
-            exception is InvalidOperationException
-                or IOException
-                or UnauthorizedAccessException
-                or System.ComponentModel.Win32Exception)
+        catch (Exception exception) when (IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<BuildResponseDto>(name, exception.ToMessage());
         }
@@ -82,7 +83,7 @@ public sealed class InstanceLifecycleWorkflow : WorkflowBase
 
             return WorkflowResults.Success(instance, response);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<OpenResponseDto>(instance, exception.ToMessage());
         }
@@ -117,7 +118,7 @@ public sealed class InstanceLifecycleWorkflow : WorkflowBase
 
             return WorkflowResults.Success(instance, response);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<RestartResponseDto>(instance, exception.ToMessage());
         }
@@ -146,7 +147,7 @@ public sealed class InstanceLifecycleWorkflow : WorkflowBase
 
             return WorkflowResults.Success(instance, true);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<bool>(instance, exception.ToMessage());
         }
@@ -193,7 +194,7 @@ public sealed class InstanceLifecycleWorkflow : WorkflowBase
 
             return WorkflowResults.Success(instance, response);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<DuplicateResponseDto>(instance, exception.ToMessage());
         }
@@ -223,7 +224,7 @@ public sealed class InstanceLifecycleWorkflow : WorkflowBase
 
         string instance = name!;
         bool replacesArchive = rows.Any(row =>
-            row.IsArchive && row.Name == $"{instance}_archive");
+            row.IsArchive && string.Equals(row.Name, $"{instance}_archive", StringComparison.OrdinalIgnoreCase));
         RemoveDto? request = _interaction.PromptRemove(instance, replacesArchive);
 
         if (request is null)
@@ -239,7 +240,7 @@ public sealed class InstanceLifecycleWorkflow : WorkflowBase
 
             return WorkflowResults.Success(instance, request);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<RemoveDto>(instance, exception.ToMessage());
         }

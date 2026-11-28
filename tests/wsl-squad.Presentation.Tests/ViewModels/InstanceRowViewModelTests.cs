@@ -9,6 +9,7 @@ using WslSquad.Presentation.Gui.ViewModels;
 
 namespace WslSquad.Presentation.Tests.ViewModels;
 
+[Collection("Localizer state")]
 public class InstanceRowViewModelTests
 {
     private readonly Mock<ICommand> _command = new();

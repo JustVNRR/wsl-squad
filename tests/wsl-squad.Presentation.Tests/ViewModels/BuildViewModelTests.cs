@@ -10,6 +10,7 @@ using WslSquad.Presentation.Gui.ViewModels;
 
 namespace WslSquad.Presentation.Tests.ViewModels;
 
+[Collection("Localizer state")]
 public class BuildViewModelTests
 {
     private readonly Mock<IInstanceService> _instance = new();

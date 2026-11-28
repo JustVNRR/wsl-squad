@@ -50,7 +50,7 @@ public sealed class FleetWorkflow : IFleetWorkflow
             {
                 return WorkflowResults.Failed<MigrateResponseDto>(
                     string.Empty,
-                    "no destination was given.");
+                    Localizer.Instance["ErrorNoDestination"]);
             }
 
             string root;
@@ -59,7 +59,7 @@ public sealed class FleetWorkflow : IFleetWorkflow
             {
                 root = await Task.Run(() => _service.GetRoot());
             }
-            catch (InvalidOperationException exception)
+            catch (Exception exception) when (WorkflowBase.IsHandledFailure(exception))
             {
                 return WorkflowResults.Failed<MigrateResponseDto>(string.Empty, exception.ToMessage());
             }
@@ -126,7 +126,7 @@ public sealed class FleetWorkflow : IFleetWorkflow
                 destination,
                 exception.Problem.ToMessage(exception.Target)!);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (WorkflowBase.IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<MigrateResponseDto>(destination, exception.ToMessage());
         }
@@ -140,7 +140,7 @@ public sealed class FleetWorkflow : IFleetWorkflow
 
             return WorkflowResults.Success(response.Path ?? string.Empty, response);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (WorkflowBase.IsHandledFailure(exception))
         {
             return WorkflowResults.Failed<WslConfigResponseDto>(string.Empty, exception.ToMessage());
         }

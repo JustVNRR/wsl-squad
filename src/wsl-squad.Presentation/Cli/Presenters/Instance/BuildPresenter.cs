@@ -1,11 +1,9 @@
-using System.Diagnostics;
-
 using WslSquad.Core.Dtos;
 using WslSquad.Core.Services;
 using WslSquad.Core.Validation;
 using WslSquad.Presentation.Cli.Ports;
-using WslSquad.Presentation.Workflows;
 using WslSquad.Presentation.Localization;
+using WslSquad.Presentation.Workflows;
 
 namespace WslSquad.Presentation.Cli.Presenters.Instance;
 
@@ -194,28 +192,10 @@ public sealed class BuildPresenter : BasePresenter<IBuildView>
             useSavedImage: useLocalImage,
             interactive: true);
 
-        try
-        {
-            BuildResponseDto response = _service.Build(dto);
-            View.Show(response);
+        WorkflowResult<BuildResponseDto> result =
+            InstanceLifecycleWorkflow.ExecuteBuildAsync(_service, dto).GetAwaiter().GetResult();
 
-            try
-            {
-                _service.Open(dto.Name ?? string.Empty);
-            }
-            catch (InvalidOperationException ex)
-            {
-                Trace.TraceWarning($"[BuildPresenter] Could not open shell for '{dto.Name}': {ex.Message}");
-            }
-
-            return WorkflowResults.Success(dto.Name ?? string.Empty);
-        }
-        catch (InvalidOperationException exception)
-        {
-            ShowFailure(exception.ToMessage());
-
-            return WorkflowResults.Failed(dto.Name ?? string.Empty, exception.ToMessage());
-        }
+        return Finish(result, View.Show);
     }
 
     private static BuildSourceChoice ToChoice(WslBuildSourceDto source)

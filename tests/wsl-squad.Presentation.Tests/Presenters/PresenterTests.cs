@@ -13,6 +13,7 @@ using WslSquad.Presentation.Workflows;
 
 namespace WslSquad.Presentation.Tests.Presenters;
 
+[Collection("Localizer state")]
 public class PresenterTests
 {
     [Fact]
@@ -404,13 +405,82 @@ public class PresenterTests
         service.Verify(s => s.DeleteArchive("old"), Times.Once);
     }
 
+    [Fact]
+    public void Navigation_presenter_walks_instances_and_packs_menus()
+    {
+        Mock<IInstanceService> instanceService = new();
+        instanceService.Setup(s => s.GetAll()).Returns(
+        [
+            new WslIndexDto
+            {
+                Name = "alpha",
+                Commands = [new WslCommandDto { Kind = WslCommandKind.Shell }],
+            },
+        ]);
+        instanceService.Setup(s => s.GetRunningNames()).Returns([]);
+        instanceService.Setup(s => s.GetOrphans()).Returns([]);
+
+        Mock<IPackCatalogService> catalogue = new();
+        catalogue.Setup(c => c.GetAllPacks()).Returns([new WslPackDto { Name = "oh_my_shell" }]);
+
+        TestFleetView view = new() { PickedInstance = "alpha", PickedPackAction = "edit" };
+        Dictionary<WslCommandKind, PresenterAction> actions = new()
+        {
+            [WslCommandKind.Shell] = new PresenterAction("shell", "Shell", WorkflowResults.Success),
+        };
+        BrowsePresenter browse = new(instanceService.Object, view, actions);
+        PresenterAction packsAction = new("available_packs", "Packs", _ => WorkflowResults.Cancelled("Settings"));
+        SettingsPresenter settings = new(catalogue.Object, view, [packsAction]);
+        NavigationPresenter navigation = new(browse, settings, view);
+
+        IWorkflowResult instanceOutcome = navigation.Run("instances");
+        instanceOutcome.Status.Should().Be(WorkflowStatus.Success);
+        instanceOutcome.Subject.Should().Be("alpha");
+
+        IWorkflowResult packOutcome = navigation.Run("settings");
+        packOutcome.Status.Should().Be(WorkflowStatus.Success);
+        catalogue.Verify(c => c.OpenPackFolder("oh_my_shell"), Times.Once);
+    }
+
+    [Fact]
+    public void Language_presenter_applies_picked_language_and_handles_cancel()
+    {
+        TestFleetView view = new() { PickedLanguageCode = "fr" };
+        LanguagePresenter presenter = new(view);
+
+        try
+        {
+            IWorkflowResult ok = presenter.Run();
+            ok.Status.Should().Be(WorkflowStatus.Success);
+            ok.Subject.Should().Be("fr");
+            Localizer.Instance.CurrentLanguage.Should().Be("fr");
+            view.ShownLanguages.Should().Contain("Français");
+
+            view.PickNullLanguage = true;
+            IWorkflowResult cancelled = presenter.Run();
+            cancelled.Status.Should().Be(WorkflowStatus.Cancelled);
+        }
+        finally
+        {
+            Localizer.Instance.SetLanguage(Localizer.English);
+        }
+    }
+
     private sealed class TestFleetView : IFleetView
     {
         public string? PickedInstance { get; set; } = "alpha";
 
         public string? PickedArchive { get; set; } = "old";
 
+        public string? PickedPackAction { get; set; } = "delete";
+
+        public string? PickedLanguageCode { get; set; }
+
+        public bool PickNullLanguage { get; set; }
+
         public bool? ConfirmAnswer { get; set; } = true;
+
+        public List<string> ShownLanguages { get; } = [];
 
         public Dictionary<string, IReadOnlyList<string>> Dependents { get; } = [];
 
@@ -423,11 +493,19 @@ public class PresenterTests
 
         public UiLanguage? PickLanguage(IReadOnlyList<UiLanguage> languages)
         {
-            return languages.FirstOrDefault();
+            if (PickNullLanguage)
+            {
+                return null;
+            }
+
+            return string.IsNullOrEmpty(PickedLanguageCode)
+                ? languages.FirstOrDefault()
+                : languages.FirstOrDefault(language => language.Code == PickedLanguageCode);
         }
 
         public void ShowLanguage(string displayName)
         {
+            ShownLanguages.Add(displayName);
         }
 
         public void ShowNoInstances(IReadOnlyList<WslOrphanDto> orphans)
@@ -460,7 +538,7 @@ public class PresenterTests
 
         public string? PickPackAction(string packName)
         {
-            return "delete";
+            return PickedPackAction;
         }
 
         public string? AskName(string sourceName)

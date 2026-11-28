@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 using FluentAssertions;
 
 using Moq;
@@ -8,6 +10,7 @@ using WslSquad.Presentation.Workflows;
 
 namespace WslSquad.Presentation.Tests.Workflows;
 
+[Collection("Localizer state")]
 public class FleetWorkflowTests
 {
     [Fact]
@@ -90,5 +93,30 @@ public class FleetWorkflowTests
         result.Status.Should().Be(WorkflowStatus.Success);
         result.Subject.Should().Be("/home/agent/.wslconfig");
         result.Response.Should().BeSameAs(response);
+    }
+
+    [Fact]
+    public async Task Missing_target_without_interaction_returns_localized_error()
+    {
+        Mock<IFleetService> service = new();
+        FleetWorkflow workflow = new(service.Object);
+
+        WorkflowResult<MigrateResponseDto> result = await workflow.MigrateRootAsync(null);
+
+        result.Status.Should().Be(WorkflowStatus.Failed);
+        result.Message.Should().Be("No destination was given.");
+    }
+
+    [Fact]
+    public void OpenWslConfig_captures_win32_exception()
+    {
+        Mock<IFleetService> service = new();
+        service.Setup(s => s.WslConfig()).Throws(new Win32Exception("no editor"));
+        FleetWorkflow workflow = new(service.Object);
+
+        WorkflowResult<WslConfigResponseDto> result = workflow.OpenWslConfig();
+
+        result.Status.Should().Be(WorkflowStatus.Failed);
+        result.Message.Should().Contain("no editor");
     }
 }
