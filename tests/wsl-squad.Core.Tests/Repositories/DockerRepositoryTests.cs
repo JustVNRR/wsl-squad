@@ -77,4 +77,79 @@ public class DockerRepositoryTests
             DockerRepository.ReadDesktopSettings(valid).Should().BeNull();
         }
     }
+
+    [Fact]
+    public void GetDesktopNames_and_GetDesktopState_read_integrated_distros()
+    {
+        using TemporaryDirectory temp = new();
+        string settingsPath = temp.Combine("Docker", "settings-store.json");
+        DockerRepository repository = new(temp.Path, settingsPath);
+
+        repository.GetDesktopNames().Should().BeNull();
+        repository.GetDesktopState("alpha").Should().Be("unknown");
+
+        File.WriteAllText(
+            temp.Write("Docker/settings-store.json", """{ "IntegratedWslDistros": ["alpha", "beta"] }"""),
+            File.ReadAllText(settingsPath));
+
+        repository.GetDesktopNames().Should().Equal("alpha", "beta");
+        repository.GetDesktopState("alpha").Should().Be("yes");
+        repository.GetDesktopState("gamma").Should().Be("no");
+    }
+
+    [Fact]
+    public void SetDesktopState_adds_distro_deduplicates_preserves_keys_and_writes_backup()
+    {
+        using TemporaryDirectory temp = new();
+        string settingsPath = temp.Write(
+            "Docker/settings-store.json",
+            """
+            {
+              "Theme": "dark",
+              "IntegratedWslDistros": ["alpha", "beta", "alpha"]
+            }
+            """);
+        DockerRepository repository = new(temp.Path, settingsPath);
+
+        repository.SetDesktopState("alpha");
+
+        File.Exists(settingsPath + ".bak").Should().BeTrue();
+        JsonObject updated = JsonNode.Parse(File.ReadAllText(settingsPath))!.AsObject();
+        updated["Theme"]!.GetValue<string>().Should().Be("dark");
+        updated["IntegratedWslDistros"]!.AsArray()
+            .Select(node => node!.GetValue<string>())
+            .Should().Equal("beta", "alpha");
+    }
+
+    [Fact]
+    public void RemoveDesktopState_removes_distro_and_noops_when_absent()
+    {
+        using TemporaryDirectory temp = new();
+        string settingsPath = temp.Write(
+            "Docker/settings-store.json",
+            """{ "IntegratedWslDistros": ["alpha", "beta"] }""");
+        DockerRepository repository = new(temp.Path, settingsPath);
+
+        repository.RemoveDesktopState("missing");
+        File.Exists(settingsPath + ".bak").Should().BeFalse();
+
+        repository.RemoveDesktopState("alpha");
+        File.Exists(settingsPath + ".bak").Should().BeTrue();
+        repository.GetDesktopNames().Should().Equal("beta");
+    }
+
+    [Fact]
+    public void SetDesktopState_and_RemoveDesktopState_throw_when_settings_missing()
+    {
+        using TemporaryDirectory temp = new();
+        DockerRepository repository = new(temp.Path, temp.Combine("Docker", "missing.json"));
+
+        Action setAct = () => repository.SetDesktopState("alpha");
+        Action removeAct = () => repository.RemoveDesktopState("alpha");
+
+        setAct.Should().Throw<WslSquadException>()
+            .Which.Code.Should().Be(WslSquadErrorCode.DockerSettingsUnreadable);
+        removeAct.Should().Throw<WslSquadException>()
+            .Which.Code.Should().Be(WslSquadErrorCode.DockerSettingsUnreadable);
+    }
 }

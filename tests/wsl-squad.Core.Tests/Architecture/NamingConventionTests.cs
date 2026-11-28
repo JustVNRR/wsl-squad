@@ -3,8 +3,6 @@ using System.Runtime.CompilerServices;
 
 using FluentAssertions;
 
-using NetArchTest.Rules;
-
 using WslSquad.Core.Repositories;
 
 namespace WslSquad.Core.Tests.Architecture;
@@ -19,7 +17,7 @@ public class NamingConventionTests
         List<string> violations = [];
         int inspected = 0;
 
-        foreach (Type type in Types.InAssembly(assembly).GetTypes())
+        foreach (Type type in InspectableTypes(assembly))
         {
             if (type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
             {
@@ -67,7 +65,7 @@ public class NamingConventionTests
         List<string> violations = [];
         int inspected = 0;
 
-        foreach (Type type in Types.InAssembly(assembly).GetTypes())
+        foreach (Type type in InspectableTypes(assembly))
         {
             if (type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
             {
@@ -101,5 +99,14 @@ public class NamingConventionTests
         inspected.Should().BeGreaterThan(0, "the scan must find the repository and service fields");
         violations.Should().BeEmpty(
             "private fields holding an interface must be named after that interface without the I prefix");
+    }
+
+    private static IEnumerable<Type> InspectableTypes(Assembly assembly)
+    {
+        return assembly
+            .GetTypes()
+            .Where(type =>
+                type.Namespace is null ||
+                !type.Namespace.StartsWith("Coverlet.", StringComparison.Ordinal));
     }
 }

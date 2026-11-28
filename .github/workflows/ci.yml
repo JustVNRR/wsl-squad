@@ -1,0 +1,84 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        shell: pwsh
+        run: dotnet restore wsl-squad.slnx
+
+      - name: Build (Release)
+        shell: pwsh
+        run: dotnet build wsl-squad.slnx -c Release --no-restore
+
+      - name: Test with coverage
+        shell: pwsh
+        run: |
+          dotnet test wsl-squad.slnx -c Release --no-build `
+            --collect:"XPlat Code Coverage" `
+            --results-directory artifacts/test-results
+
+      - name: Upload test coverage
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-coverage
+          path: artifacts/test-results
+          if-no-files-found: error
+
+  shell-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check LF line endings on shell scripts and makefiles
+        run: |
+          set -euo pipefail
+          crlf=0
+          while IFS= read -r -d '' file; do
+            if [ -n "$(tr -cd '\r' < "$file")" ]; then
+              echo "CRLF line endings found: $file"
+              crlf=1
+            fi
+          done < <(find Assets -type f \( -name '*.sh' -o -name '*.mk' \) -print0)
+          [ "$crlf" -eq 0 ]
+
+      - name: Syntax check shell scripts
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' script; do
+            bash -n "$script"
+          done < <(find Assets -type f -name '*.sh' -not -path '*/cheatsheets/*' -print0)
+
+      - name: Lint shell scripts with shellcheck
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' script; do
+            shellcheck --severity=error --shell=bash "$script"
+          done < <(find Assets -type f -name '*.sh' -not -path '*/cheatsheets/*' -print0)

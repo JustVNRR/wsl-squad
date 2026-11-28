@@ -33,13 +33,22 @@ public sealed class CliComposition
     private readonly NavigationPresenter _navigation;
 
     public CliComposition()
+        : this(CliServices.Create())
     {
-        CliServices services = CliServices.Create();
-        IInstanceService instance = services.Instance;
-        IFleetService fleet = services.Fleet;
-        IPackCatalogService catalogue = services.Catalogue;
+    }
 
-        _host = new ConsoleHost(_theme);
+    internal CliComposition(CliServices services, ConsoleHost? host = null)
+        : this(services.Instance, services.Fleet, services.Catalogue, host)
+    {
+    }
+
+    internal CliComposition(
+        IInstanceService instance,
+        IFleetService fleet,
+        IPackCatalogService catalogue,
+        ConsoleHost? host = null)
+    {
+        _host = host ?? new ConsoleHost(_theme);
         CliFleetView fleetView = new(_host);
         CliInstanceView instanceView = new(_host);
         CliBuildView buildView = new(_host);

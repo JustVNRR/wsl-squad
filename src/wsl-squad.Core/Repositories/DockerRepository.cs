@@ -1,7 +1,7 @@
-using WslSquad.Core.Exceptions;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 
+using WslSquad.Core.Exceptions;
 using WslSquad.Core.Infrastructure;
 
 namespace WslSquad.Core.Repositories;
@@ -9,10 +9,17 @@ namespace WslSquad.Core.Repositories;
 public sealed class DockerRepository : IDockerRepository
 {
     private readonly string _assetsDir;
+    private readonly string _desktopSettingsPath;
 
     public DockerRepository(string assetsDir)
+        : this(assetsDir, DefaultDesktopSettingsPath())
+    {
+    }
+
+    internal DockerRepository(string assetsDir, string desktopSettingsPath)
     {
         _assetsDir = assetsDir;
+        _desktopSettingsPath = desktopSettingsPath;
     }
 
     public void Build(string tag, string dockerfile, string context, bool interactive = false)
@@ -301,7 +308,7 @@ public sealed class DockerRepository : IDockerRepository
 
     public IReadOnlyList<string>? GetDesktopNames()
     {
-        JsonObject? config = ReadDesktopSettings(DesktopSettingsPath());
+        JsonObject? config = ReadDesktopSettings(_desktopSettingsPath);
 
         return config?["IntegratedWslDistros"] is JsonArray names
             ? [.. names.Select(node => node?.GetValue<string>()).Where(name => !string.IsNullOrEmpty(name))!]
@@ -310,7 +317,7 @@ public sealed class DockerRepository : IDockerRepository
 
     public string GetDesktopState(string instanceName)
     {
-        JsonObject? config = ReadDesktopSettings(DesktopSettingsPath());
+        JsonObject? config = ReadDesktopSettings(_desktopSettingsPath);
 
         if (config?["IntegratedWslDistros"] is not JsonArray names)
         {
@@ -332,7 +339,7 @@ public sealed class DockerRepository : IDockerRepository
 
     private void WriteDesktopState(string instanceName, bool add)
     {
-        string path = DesktopSettingsPath();
+        string path = _desktopSettingsPath;
 
         if (!File.Exists(path))
         {
@@ -345,7 +352,7 @@ public sealed class DockerRepository : IDockerRepository
             {
                 AllowTrailingCommas = true,
                 CommentHandling = System.Text.Json.JsonCommentHandling.Skip,
-            })?.AsObject() ?? [];
+            }) as JsonObject ?? [];
 
         List<string> names = config["IntegratedWslDistros"] is JsonArray existing
             ? [.. existing.Select(node => node?.GetValue<string>()).OfType<string>().Where(name => name.Length > 0)]
@@ -394,7 +401,7 @@ public sealed class DockerRepository : IDockerRepository
         }
     }
 
-    private static string DesktopSettingsPath()
+    private static string DefaultDesktopSettingsPath()
     {
         string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
 

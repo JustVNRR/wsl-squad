@@ -92,9 +92,17 @@ public sealed class ConsoleHost
 
     public static bool IsPlainOutput()
     {
-        return !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR")) ||
-               string.Equals(Environment.GetEnvironmentVariable("TERM"), "dumb", StringComparison.OrdinalIgnoreCase) ||
-               Console.IsOutputRedirected;
+        return IsPlainOutput(
+            Environment.GetEnvironmentVariable("NO_COLOR"),
+            Environment.GetEnvironmentVariable("TERM"),
+            Console.IsOutputRedirected);
+    }
+
+    internal static bool IsPlainOutput(string? noColor, string? term, bool outputRedirected)
+    {
+        return !string.IsNullOrEmpty(noColor) ||
+               string.Equals(term, "dumb", StringComparison.OrdinalIgnoreCase) ||
+               outputRedirected;
     }
 
     public void Line(string text, ConsoleTone? tone = null)

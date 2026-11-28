@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\wsl-squad.Presentation\wsl-squad.Presentation.csproj" />
     <Resource Include="..\..\Assets\app.ico" Link="Assets\app.ico" />
+    <InternalsVisibleTo Include="wsl-squad.UI.Cli.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

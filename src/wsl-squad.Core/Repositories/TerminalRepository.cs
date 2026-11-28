@@ -1,11 +1,10 @@
-using WslSquad.Core.Exceptions;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Text;
-using System.Security;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Security;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -13,6 +12,7 @@ using Microsoft.Win32;
 
 using WslSquad.Core.Dtos;
 using WslSquad.Core.Entities;
+using WslSquad.Core.Exceptions;
 using WslSquad.Core.Infrastructure;
 
 namespace WslSquad.Core.Repositories;
@@ -37,7 +37,7 @@ public sealed partial class TerminalRepository : ITerminalRepository
         new("sand", "#E3C567", "#C9A73F", "#2A2410"),
     ];
 
-    private static readonly string[] _settingsPaths =
+    private static readonly string[] _defaultSettingsPaths =
     [
         Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -59,22 +59,40 @@ public sealed partial class TerminalRepository : ITerminalRepository
     ];
 
     private readonly string _assetsDir;
+    private readonly string _fragmentsFolder;
+    private readonly string _wslFragmentsFolder;
+    private readonly IReadOnlyList<string> _settingsPaths;
+    private readonly Func<IReadOnlyList<string>> _defaultsPaths;
 
     public TerminalRepository(string assetsDir)
+        : this(assetsDir, DefaultFragmentsFolder(), DefaultWslFragmentsFolder(), _defaultSettingsPaths, TerminalDefaultsPaths)
+    {
+    }
+
+    internal TerminalRepository(
+        string assetsDir,
+        string fragmentsFolder,
+        string wslFragmentsFolder,
+        IReadOnlyList<string> settingsPaths,
+        Func<IReadOnlyList<string>>? defaultsPaths = null)
     {
         _assetsDir = assetsDir;
+        _fragmentsFolder = fragmentsFolder;
+        _wslFragmentsFolder = wslFragmentsFolder;
+        _settingsPaths = settingsPaths;
+        _defaultsPaths = defaultsPaths ?? (() => []);
     }
 
     public string GetFragmentPath(string instanceName)
     {
-        return Path.Combine(FragmentsFolder(), $"{instanceName}.json");
+        return Path.Combine(_fragmentsFolder, $"{instanceName}.json");
     }
 
     public void SaveFragment(string instanceName, string profileGuid, WslTheme theme)
     {
         ArgumentNullException.ThrowIfNull(theme);
 
-        string folder = FragmentsFolder();
+        string folder = _fragmentsFolder;
         Directory.CreateDirectory(folder);
 
         JsonObject profile = new()
@@ -138,12 +156,7 @@ public sealed partial class TerminalRepository : ITerminalRepository
 
     public WslGuids GetWslGuids(string instanceName)
     {
-        string folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Microsoft",
-            "Windows Terminal",
-            "Fragments",
-            "Microsoft.WSL");
+        string folder = _wslFragmentsFolder;
 
         List<string> live = [];
         string match = string.Empty;
@@ -246,7 +259,7 @@ public sealed partial class TerminalRepository : ITerminalRepository
     public IReadOnlyList<string> RemoveStaleFragments(IReadOnlyList<string> liveGuids)
     {
         List<string> removed = [];
-        string ours = FragmentsFolder();
+        string ours = _fragmentsFolder;
 
         if (liveGuids.Count == 0 || !Directory.Exists(ours))
         {
@@ -325,7 +338,7 @@ public sealed partial class TerminalRepository : ITerminalRepository
     {
         Dictionary<string, JsonObject?> schemes = new(StringComparer.Ordinal);
 
-        foreach (string defaultsPath in TerminalDefaultsPaths())
+        foreach (string defaultsPath in _defaultsPaths())
         {
             AddSchemes(defaultsPath, schemes, overwrite: false);
         }
@@ -335,7 +348,7 @@ public sealed partial class TerminalRepository : ITerminalRepository
             AddSchemes(settingsPath, schemes, overwrite: true);
         }
 
-        string ours = FragmentsFolder();
+        string ours = _fragmentsFolder;
 
         if (Directory.Exists(ours))
         {
@@ -852,7 +865,7 @@ public sealed partial class TerminalRepository : ITerminalRepository
         }
     }
 
-    private static string FragmentsFolder()
+    private static string DefaultFragmentsFolder()
     {
         return Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -860,6 +873,16 @@ public sealed partial class TerminalRepository : ITerminalRepository
             "Windows Terminal",
             "Fragments",
             "wsl-squad");
+    }
+
+    private static string DefaultWslFragmentsFolder()
+    {
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Microsoft",
+            "Windows Terminal",
+            "Fragments",
+            "Microsoft.WSL");
     }
 
     private static WslColorSchemeDto ToSchemeDto(string name, JsonObject? scheme)
