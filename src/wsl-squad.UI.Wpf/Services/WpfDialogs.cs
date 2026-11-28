@@ -43,7 +43,7 @@ public sealed class WpfDialogs : IDialogService
 
     public bool Confirm(string title, string question, string? danger = null)
     {
-        ConfirmViewModel viewModel = new(question, danger);
+        ConfirmViewModel viewModel = new(question, danger, title);
 
         return ShowDialog(new ConfirmWindow(viewModel)) == true;
     }

@@ -81,7 +81,7 @@
                 <Button Content="&#xF044;" FontFamily="{DynamicResource IconFace}" Margin="8,0,0,0" IsEnabled="{Binding CanTheme}" Command="{Binding OpenThemeCommand}" CommandParameter="{Binding SelectedColour}" ToolTip="{Binding Source={x:Static loc:Localizer.Instance}, Path=[TooltipOpenTheme]}"/>
                 <Button Content="&#xF093;" FontFamily="{DynamicResource IconFace}" Margin="8,0,0,0" Command="{Binding UploadThemeCommand}" ToolTip="{Binding Source={x:Static loc:Localizer.Instance}, Path=[TooltipUploadTheme]}"/>
                 <Button Content="&#xF019;" FontFamily="{DynamicResource IconFace}" Margin="8,0,0,0" IsEnabled="{Binding CanTheme}" Command="{Binding ExportThemeCommand}" ToolTip="{Binding Source={x:Static loc:Localizer.Instance}, Path=[TooltipSaveTheme]}"/>
-                <Button Content="&#xF1F8;" FontFamily="{DynamicResource IconFace}" Margin="8,0,0,0" IsEnabled="{Binding CanTheme}" Command="{Binding DeleteThemeCommand}" CommandParameter="{Binding SelectedColour}" ToolTip="{Binding Source={x:Static loc:Localizer.Instance}, Path=[TooltipDeleteTheme]}"/>
+                <Button Content="&#xF1F8;" FontFamily="{DynamicResource IconFace}" Margin="8,0,0,0" IsEnabled="{Binding CanDeleteTheme}" Command="{Binding DeleteThemeCommand}" CommandParameter="{Binding SelectedColour}" ToolTip="{Binding Source={x:Static loc:Localizer.Instance}, Path=[TooltipDeleteTheme]}"/>
             </StackPanel>
         </Grid>
         <TextBlock Text="{Binding ThemeError}" Visibility="{Binding ThemeError, Converter={StaticResource StringVisibilityConverter}}" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource AppDangerBrush}"/>

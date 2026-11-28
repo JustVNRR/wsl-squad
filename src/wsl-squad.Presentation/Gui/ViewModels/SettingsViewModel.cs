@@ -39,6 +39,7 @@ public sealed partial class SettingsViewModel : BaseViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedColour))]
+    [NotifyPropertyChangedFor(nameof(CanDeleteTheme))]
     public partial int ColourIndex { get; set; }
 
     [ObservableProperty]
@@ -70,6 +71,7 @@ public sealed partial class SettingsViewModel : BaseViewModel
     public partial string ConfigError { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanDeleteTheme))]
     public partial bool CanTheme { get; set; }
 
     [ObservableProperty]
@@ -245,6 +247,8 @@ public sealed partial class SettingsViewModel : BaseViewModel
         Sizes.Count == 0 ? 17 : int.Parse(Sizes[Math.Clamp(SizeIndex, 0, Sizes.Count - 1)].Name, System.Globalization.CultureInfo.InvariantCulture);
 
     public string SelectedColour => Colours.Count == 0 ? string.Empty : Colours[Math.Clamp(ColourIndex, 0, Colours.Count - 1)].Name;
+
+    public bool CanDeleteTheme => CanTheme && !_ui.IsBuiltInTheme(SelectedColour);
 
     partial void OnFontIndexChanged(int value)
     {
@@ -422,6 +426,7 @@ public sealed partial class SettingsViewModel : BaseViewModel
     public void DeleteTheme(string? name)
     {
         if (string.IsNullOrEmpty(name) ||
+            _ui.IsBuiltInTheme(name) ||
             !_dialogs.Confirm(
                 Localizer.Instance["DeleteThemeTitle"],
                 Localizer.Instance.Format("ConfirmDeleteTheme", name)))
@@ -451,6 +456,7 @@ public sealed partial class SettingsViewModel : BaseViewModel
         ColourIndex = next;
         OnPropertyChanged(nameof(SelectedColour));
         CanTheme = HasRealTheme();
+        OnPropertyChanged(nameof(CanDeleteTheme));
         Preview();
     }
 
@@ -826,6 +832,7 @@ public sealed partial class SettingsViewModel : BaseViewModel
         ColourIndex = rows.Count - 1;
         OnPropertyChanged(nameof(SelectedColour));
         CanTheme = HasRealTheme();
+        OnPropertyChanged(nameof(CanDeleteTheme));
     }
 
     private void RefreshPacks(string? select)

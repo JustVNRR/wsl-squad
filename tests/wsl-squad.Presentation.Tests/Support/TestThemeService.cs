@@ -22,6 +22,13 @@ public sealed class TestThemeService : IUiThemeService
 
     public List<(string FontFamily, int FontSize, string ColourSet, string Variant)> Previewed { get; } = [];
 
+    public HashSet<string> BuiltInThemes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool IsBuiltInTheme(string name)
+    {
+        return BuiltInThemes.Contains(name);
+    }
+
     public UiThemeSettings GetTheme()
     {
         return Theme;

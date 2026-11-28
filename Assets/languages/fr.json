@@ -457,6 +457,7 @@
     "CliWslMissing": "WSL 2 est requis mais n'a pas été détecté.",
     "CliWslInstall": "Installez-le avec : wsl --install",
     "StartupWslMissing": "WSL 2 est requis mais n'a pas été détecté.\n\nInstallez-le depuis un PowerShell administrateur :\n    wsl --install\n\nRedémarrez Windows si demandé, puis relancez WSL Squad.\n\nhttps://learn.microsoft.com/windows/wsl/install",
+    "StartupUnexpectedError": "Une erreur inattendue s'est produite :\n\n{0}",
     "AppName": "WSL Squad",
     "CliContinue": "Continuer ?",
     "CliArchiveFirstQuestion": "L'archiver d'abord ?",
@@ -479,6 +480,7 @@
     "CommandDelete": "Supprimer",
     "ErrorNotATheme": "Le fichier choisi n'est pas un thème.",
     "ErrorThemeMissing": "Aucun thème nommé '{0}' dans le dossier des thèmes.",
+    "ErrorBuiltInThemeProtected": "Le thème intégré '{0}' ne peut pas être supprimé.",
     "ErrorNotALanguage": "Le fichier choisi n'est pas un catalogue de langue.",
     "ErrorLanguageMissing": "Aucune langue nommée '{0}' dans le dossier des langues.",
     "RootDisplay": "Racine : {0}"

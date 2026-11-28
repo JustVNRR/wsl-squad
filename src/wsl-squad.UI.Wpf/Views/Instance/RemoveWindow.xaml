@@ -16,6 +16,9 @@
         <TextBlock Margin="0,10,0,0" TextWrapping="Wrap" Text="{Binding Source={x:Static loc:Localizer.Instance}, Path=[WarningRemoveInstallFolder]}"/>
         <TextBlock Margin="0,10,0,0" TextWrapping="Wrap" Text="{Binding Source={x:Static loc:Localizer.Instance}, Path=[WarningRemoveVirtualDisk]}"/>
         <TextBlock Margin="0,10,0,10" TextWrapping="Wrap" Text="{Binding Source={x:Static loc:Localizer.Instance}, Path=[WarningRemoveCannotUndo]}"/>
+        <TextBlock Margin="0,0,0,8" TextWrapping="Wrap" Foreground="{DynamicResource AppDangerBrush}"
+                   Visibility="{Binding ReplacesArchive, Converter={StaticResource BooleanToVisibilityConverter}}"
+                   Text="{Binding Source={x:Static loc:Localizer.Instance}, Path=[WarningArchiveReplaced]}"/>
         <CheckBox x:Name="ChkArchive" IsChecked="{Binding ArchiveFirst, Mode=TwoWay}" TabIndex="0" Margin="0,12,0,0" Content="{Binding Source={x:Static loc:Localizer.Instance}, Path=[OptionArchiveFirst]}"/>
         <TextBlock Margin="0,14,0,10" TextWrapping="Wrap" Text="{Binding Source={x:Static loc:Localizer.Instance}, Path=[LabelTypedInstance]}"/>
         <TextBox x:Name="TxtName" Text="{Binding Typed, UpdateSourceTrigger=PropertyChanged}" TabIndex="1" Margin="0,6,0,0"/>

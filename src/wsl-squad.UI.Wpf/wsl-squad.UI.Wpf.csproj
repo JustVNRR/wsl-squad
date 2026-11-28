@@ -5,6 +5,7 @@
     <Resource Include="..\..\Assets\fonts\FontAwesome\fa-solid-900.ttf" Link="Assets\Fonts\fa-solid-900.ttf" />
     <Resource Include="..\..\Assets\app.ico" Link="Assets\app.ico" />
     <Page Include="..\..\Assets\themes\*.xaml" Link="Themes\%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="wsl-squad.UI.Wpf.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

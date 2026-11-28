@@ -210,7 +210,7 @@ public partial class AppearanceWindow : ChromeWindow
             out value);
     }
 
-    private static Color ParseColor(string? value, Color fallback)
+    internal static Color ParseColor(string? value, Color fallback)
     {
         string text = value?.Trim() ?? string.Empty;
 

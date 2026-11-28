@@ -20,7 +20,18 @@ public class SimpleDialogViewModelTests
         viewModel.Lead.Should().Be("DELETE 'ALPHA'?");
         viewModel.Body.Should().BeEmpty();
         viewModel.Danger.Should().Be("Danger");
+        viewModel.Title.Should().Be("WSL SQUAD");
         closed.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Confirm_uses_explicit_title_when_provided()
+    {
+        ConfirmViewModel explicitTitle = new("Remove item?", null, "Delete theme");
+        ConfirmViewModel blankTitle = new("Remove item?", null, "   ");
+
+        explicitTitle.Title.Should().Be("Delete theme");
+        blankTitle.Title.Should().Be("WSL SQUAD");
     }
 
     [Fact]

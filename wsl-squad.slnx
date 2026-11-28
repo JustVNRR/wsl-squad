@@ -9,5 +9,6 @@
     <Project Path="tests/wsl-squad.Core.Tests/wsl-squad.Core.Tests.csproj" />
     <Project Path="tests/wsl-squad.Presentation.Tests/wsl-squad.Presentation.Tests.csproj" />
     <Project Path="tests/wsl-squad.UI.Cli.Tests/wsl-squad.UI.Cli.Tests.csproj" />
+    <Project Path="tests/wsl-squad.UI.Wpf.Tests/wsl-squad.UI.Wpf.Tests.csproj" />
   </Folder>
 </Solution>

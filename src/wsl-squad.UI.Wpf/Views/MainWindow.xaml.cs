@@ -49,6 +49,8 @@ public partial class MainWindow : ChromeWindow
         {
             _viewModel.LookChanged -= OnLookChanged;
             _viewModel.Rows.CollectionChanged -= OnRowsChanged;
+            _viewModel.Dispose();
+            _viewModel = null;
         }
     }
 

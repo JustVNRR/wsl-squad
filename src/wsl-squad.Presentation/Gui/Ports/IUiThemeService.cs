@@ -17,6 +17,8 @@ public interface IUiThemeService
 
     string UploadTheme(string source);
 
+    bool IsBuiltInTheme(string name);
+
     void DeleteTheme(string name);
 
     void OpenTheme(string name);

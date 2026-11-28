@@ -457,6 +457,7 @@
     "CliWslMissing": "WSL 2 is required but was not detected.",
     "CliWslInstall": "Install it with: wsl --install",
     "StartupWslMissing": "WSL 2 is required but was not detected.\n\nInstall it from an elevated PowerShell:\n    wsl --install\n\nRestart Windows if prompted, then start WSL Squad again.\n\nhttps://learn.microsoft.com/windows/wsl/install",
+    "StartupUnexpectedError": "An unexpected error occurred:\n\n{0}",
     "AppName": "WSL Squad",
     "CliContinue": "Continue?",
     "CliArchiveFirstQuestion": "Archive it first?",
@@ -479,6 +480,7 @@
     "CommandDelete": "Delete",
     "ErrorNotATheme": "The chosen file is not a theme.",
     "ErrorThemeMissing": "No theme named '{0}' lives in the themes folder.",
+    "ErrorBuiltInThemeProtected": "Built-in theme '{0}' cannot be deleted.",
     "ErrorNotALanguage": "The chosen file is not a language catalog.",
     "ErrorLanguageMissing": "No language named '{0}' lives in the languages folder.",
     "RootDisplay": "Root: {0}"

@@ -150,6 +150,27 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public void Built_in_theme_cannot_be_deleted()
+    {
+        _ui.BuiltInThemes.Add("amber");
+        SettingsViewModel viewModel = Create();
+        _dialogs.ConfirmAnswer = true;
+
+        viewModel.CanTheme.Should().BeTrue();
+        viewModel.CanDeleteTheme.Should().BeFalse();
+
+        viewModel.DeleteTheme("amber");
+
+        _dialogs.LastConfirm.Should().BeNull();
+        _ui.DeletedThemes.Should().BeEmpty();
+        viewModel.Colours.Should().Contain(row => row.Name == "amber");
+
+        viewModel.ColourIndex = 1;
+        viewModel.SelectedColour.Should().Be("ice");
+        viewModel.CanDeleteTheme.Should().BeTrue();
+    }
+
+    [Fact]
     public void Duplicating_a_pack_creates_it_and_reloads_the_catalogue()
     {
         SettingsViewModel viewModel = Create();
