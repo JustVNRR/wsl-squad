@@ -21,7 +21,7 @@ public class InstanceRepositoryTests
             Family = "debian",
             Theme = WslTheme.Default(),
         };
-        instance.Theme!.SetIcon(new IconDrawing("AL", "#000000", "#111111", "#FFFFFF"));
+        instance.Theme.SetIcon(new IconDrawing("AL", "#000000", "#111111", "#FFFFFF"));
 
         repository.SaveInstance(instance, "yes");
 

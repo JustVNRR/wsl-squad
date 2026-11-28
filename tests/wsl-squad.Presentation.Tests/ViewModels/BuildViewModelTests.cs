@@ -53,7 +53,7 @@ public class BuildViewModelTests
         viewModel.CreateCommand.Execute(null);
 
         viewModel.Result.Should().NotBeNull();
-        viewModel.Result!.Name.Should().Be("alpha");
+        viewModel.Result.Name.Should().Be("alpha");
         viewModel.Result.RecipeName.Should().Be("default");
         viewModel.Result.BuildPath.Should().Be(Path.Combine("/catalog/default", "Dockerfile"));
         viewModel.Result.Context.Should().Be("/catalog/default");

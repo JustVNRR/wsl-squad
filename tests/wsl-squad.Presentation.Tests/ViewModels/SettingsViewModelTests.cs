@@ -221,7 +221,7 @@ public class SettingsViewModelTests
         viewModel.DeletePack();
 
         _dialogs.LastConfirm.Should().NotBeNull();
-        _dialogs.LastConfirm!.Value.Title.Should().Be("Remove the pack");
+        _dialogs.LastConfirm.Value.Title.Should().Be("Remove the pack");
         _dialogs.LastConfirm.Value.Question.Should().Contain("- other");
         _dialogs.LastConfirm.Value.Question.Should().Contain("- another");
         _dialogs.LastConfirm.Value.Danger.Should().Be("Removing it may break them.");

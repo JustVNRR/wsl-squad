@@ -43,7 +43,7 @@ public class AppearanceViewModelTests
         viewModel.ApplyCommand.Execute(null);
 
         viewModel.Result.Should().NotBeNull();
-        viewModel.Result!.InstanceName.Should().Be("alpha");
+        viewModel.Result.InstanceName.Should().Be("alpha");
         viewModel.Result.Font.Should().Be("VT323");
         viewModel.Result.ColourScheme.Should().Be("One Half Dark");
         viewModel.Result.Icon!.Text.Should().Be("BE");

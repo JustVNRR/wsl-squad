@@ -31,18 +31,16 @@ public sealed class Localizer : INotifyPropertyChanged
         CurrentLanguage = English;
         AddBundled(new UiLanguage(English, "English"), _strings);
 
-        foreach (LanguageFile file in LanguageFile.ReadEmbeddedLanguages())
+        foreach (LanguageFile file in LanguageFile.ReadEmbeddedLanguages()
+                     .Where(candidate => candidate.Code is not null && candidate.Strings is not null))
         {
-            if (file.Code is not null && file.Strings is not null)
-            {
-                string code = file.Code.Trim();
+            string code = file.Code!.Trim();
 
-                AddBundled(
-                    new UiLanguage(
-                        code,
-                        file.DisplayName?.Trim() is { Length: > 0 } name ? name : code),
-                    file.Strings);
-            }
+            AddBundled(
+                new UiLanguage(
+                    code,
+                    file.DisplayName?.Trim() is { Length: > 0 } name ? name : code),
+                file.Strings!);
         }
     }
 

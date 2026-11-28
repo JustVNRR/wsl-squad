@@ -69,7 +69,7 @@ public class DockerRepositoryTests
         string valid = temp.Write("valid.json", """{ "IntegratedWslDistros": ["alpha"] }""");
         JsonObject? parsed = DockerRepository.ReadDesktopSettings(valid);
         parsed.Should().NotBeNull();
-        parsed!["IntegratedWslDistros"]!.AsArray().Should().ContainSingle();
+        parsed["IntegratedWslDistros"]!.AsArray().Should().ContainSingle();
 
         if (OperatingSystem.IsWindows())
         {
