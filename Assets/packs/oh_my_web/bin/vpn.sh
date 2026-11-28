@@ -102,14 +102,31 @@ cgroup_path_usable() {
     [ "$rc" -le 1 ]
 }
 
-# Remove every labelled rule still in the kernel; answers how many went. By
-# label only: never by rebuilding a spec - the fwmark dies with the interface -
-# and never by flushing the chain: Docker's rules live there.
+# Remove every labelled rule belonging to this instance still in the kernel;
+# answers how many went. Scoped by this distro's cgroup path so another
+# instance's kill switch is never touched, and never by flushing the chain:
+# Docker's rules live there.
 ks_sweep() {
-    local fam='' num='' removed=0
+    local fam='' num='' removed=0 path=''
+    path=$(cgroup_distro_path)
+    if [ -z "$path" ]; then
+        printf '0'
+        return 0
+    fi
     for fam in iptables ip6tables; do
         while :; do
-            num=$(as_root "$fam" -L OUTPUT --line-numbers -n 2>/dev/null | grep -m 1 -F -- "$KS_COMMENT" | awk '{print $1}')
+            num=$(as_root "$fam" -S OUTPUT 2>/dev/null | awk -v comment="$KS_COMMENT" -v path="$path" '
+                /^-A OUTPUT / {
+                    n++
+                    if (index($0, comment) > 0 &&
+                        (index($0, "--path \"" path "\"") > 0 ||
+                         index($0, "--path " path " ") > 0 ||
+                         substr($0, length($0) - length("--path " path) + 1) == "--path " path)) {
+                        print n
+                        exit
+                    }
+                }
+            ' || true)
             [ -n "$num" ] || break
             as_root "$fam" -D OUTPUT "$num" 2>/dev/null || break
             removed=$((removed + 1))
@@ -560,7 +577,7 @@ cmd_kill_switch() {
 }
 
 cmd_edit_profiles() {
-    local editor
+    local -a editor_cmd=()
 
     if [ ! -f "$SERVERS" ]; then
         install -d -m 0700 "$(dirname "$SERVERS")"
@@ -571,9 +588,12 @@ cmd_edit_profiles() {
         die "$SERVERS does not parse, and this will not open a broken file: $(jq . "$SERVERS" 2>&1 | head -n 1)"
     fi
 
-    # $EDITOR (one command, no arguments) or nano.
-    editor=${EDITOR:-nano}
-    eval "$editor \"\$SERVERS\""
+    # $EDITOR (command with optional flags) or nano.
+    read -r -a editor_cmd <<< "${EDITOR:-nano}"
+    if [ "${#editor_cmd[@]}" -eq 0 ]; then
+        editor_cmd=(nano)
+    fi
+    "${editor_cmd[@]}" "$SERVERS"
 
     # Nothing is read from the file until it parses and the ids hold.
     if ! json_ok; then

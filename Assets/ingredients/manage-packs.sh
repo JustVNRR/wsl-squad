@@ -360,7 +360,7 @@ while true; do
     blocked_pack=""
     for name in "${remove[@]}"; do
         for other in "${!installed[@]}"; do
-            if [ -n "${desired[$other]:-}" ]; then
+            if [ -z "${desired[$other]:-}" ]; then
                 continue
             fi
             case " ${requires[$other]:-} " in

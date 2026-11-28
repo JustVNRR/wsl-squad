@@ -18,8 +18,12 @@
 
 set -uo pipefail
 
-ORPHANS=/tmp/pack-orphans.txt
-LINKS=/tmp/pack-links.txt
+ORPHANS=$(mktemp /tmp/pack-orphans.XXXXXX)
+LINKS=$(mktemp /tmp/pack-links.XXXXXX)
+cleanup() {
+    rm -f "${ORPHANS:-}" "${LINKS:-}"
+}
+trap cleanup EXIT
 
 # --- 1. what apt itself would take ------------------------------------------
 # apt prints the name WITH its architecture (`libtesseract5:amd64`) where
@@ -67,6 +71,7 @@ owners_of() {
 BROKEN=""
 current=""
 blockers=""
+declare -A seen_blockers=()
 while read -r file lib; do
     if [ "$file" != "$current" ]; then
         # a new file: print what the previous one had accumulated
@@ -76,11 +81,13 @@ while read -r file lib; do
         fi
         current=$file
         blockers=""
+        seen_blockers=()
     fi
     for owner in $(owners_of "$lib"); do
         [ -z "$owner" ] && continue
-        grep -qx "$owner" "$ORPHANS" || continue
-        if ! grep -qx "$owner" <<< "$blockers"; then
+        grep -qxF "$owner" "$ORPHANS" || continue
+        if [ -z "${seen_blockers[$owner]:-}" ]; then
+            seen_blockers[$owner]=1
             blockers="${blockers:+$blockers, }$owner"
         fi
     done
@@ -106,5 +113,3 @@ done < "$ORPHANS"
 
 echo "    $COUNT dependencies nothing needs any more: $((TOTAL / 1024)) MB."
 sudo apt-get autoremove -y
-
-rm -f "$ORPHANS" "$LINKS"

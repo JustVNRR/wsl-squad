@@ -24,10 +24,10 @@ packs_list: ## List the packs this instance carries
 		chosen=0; \
 		for dir in "$(PACKS_DIR)"/*/; do \
 			[ -f "$${dir}pack.conf" ] || continue; \
-			visible=$$(sed -n 's/^PACK_VISIBLE *:=[[:space:]]*//p' "$${dir}pack.conf"); \
+			visible=$$(sed -n 's/^PACK_VISIBLE *:=[[:space:]]*//p' "$${dir}pack.conf" | head -n 1 | tr -d '\r'); \
 			[ "$$visible" = "no" ] && continue; \
 			name=$$(basename "$$dir"); \
-			desc=$$(sed -n 's/^PACK_DESCRIPTION *:=[[:space:]]*//p' "$${dir}pack.conf"); \
+			desc=$$(sed -n 's/^PACK_DESCRIPTION *:=[[:space:]]*//p' "$${dir}pack.conf" | head -n 1 | tr -d '\r'); \
 			printf "  $(C_TITLE)%-10s$(C_RESET) %s\n" "$$name" "$$desc"; \
 			chosen=$$((chosen + 1)); \
 		done; \
