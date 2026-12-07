@@ -9,8 +9,7 @@ public static class FontFaceResolver
     private static readonly FontFamily _fallback = new("Segoe UI");
     private static readonly Dictionary<string, FontFamily> _registered = new(StringComparer.OrdinalIgnoreCase);
 
-    public static IReadOnlyList<string> CatalogNames =>
-        [.. _registered.Keys.Order(StringComparer.OrdinalIgnoreCase)];
+    public static IReadOnlyList<string> CatalogNames { get; private set; } = [];
 
     public static void LoadCatalog(string assetsRoot)
     {
@@ -44,6 +43,8 @@ public static class FontFaceResolver
                 Trace.TraceWarning($"[FontFaceResolver] Skipped invalid font directory '{directory}': {exception.Message}");
             }
         }
+
+        RefreshCatalogNames();
     }
 
     public static void Register(string filePath, string family)
@@ -53,6 +54,12 @@ public static class FontFaceResolver
         _registered[family] = new FontFamily(
             new Uri(directory + Path.DirectorySeparatorChar),
             $"./#{family}");
+        RefreshCatalogNames();
+    }
+
+    private static void RefreshCatalogNames()
+    {
+        CatalogNames = [.. _registered.Keys.Order(StringComparer.OrdinalIgnoreCase)];
     }
 
     public static FontFamily Resolve(string? family)

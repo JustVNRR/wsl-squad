@@ -42,6 +42,8 @@ public sealed class Localizer : INotifyPropertyChanged
                     file.DisplayName?.Trim() is { Length: > 0 } name ? name : code),
                 file.Strings!);
         }
+
+        RefreshLanguages();
     }
 
     public static Localizer Instance { get; } = new();
@@ -50,12 +52,7 @@ public sealed class Localizer : INotifyPropertyChanged
 
     public string CurrentLanguage { get; private set; }
 
-    public IReadOnlyList<UiLanguage> Languages =>
-    [
-        .. _displayNames
-            .OrderBy(pair => pair.Value, StringComparer.OrdinalIgnoreCase)
-            .Select(pair => new UiLanguage(pair.Key, pair.Value)),
-    ];
+    public IReadOnlyList<UiLanguage> Languages { get; private set; } = [];
 
     public string this[string key]
     {
@@ -183,6 +180,7 @@ public sealed class Localizer : INotifyPropertyChanged
         }
 
         _strings = _catalogs[CurrentLanguage];
+        RefreshLanguages();
         RaiseTextChanged();
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Languages)));
 
@@ -232,6 +230,7 @@ public sealed class Localizer : INotifyPropertyChanged
 
         _catalogs[language.Code] = strings;
         _displayNames[language.Code] = language.DisplayName;
+        RefreshLanguages();
 
         if (string.Equals(CurrentLanguage, language.Code, StringComparison.OrdinalIgnoreCase))
         {
@@ -240,6 +239,16 @@ public sealed class Localizer : INotifyPropertyChanged
         }
 
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Languages)));
+    }
+
+    private void RefreshLanguages()
+    {
+        Languages =
+        [
+            .. _displayNames
+                .OrderBy(pair => pair.Value, StringComparer.OrdinalIgnoreCase)
+                .Select(pair => new UiLanguage(pair.Key, pair.Value)),
+        ];
     }
 
     public void SetLanguage(string code)
