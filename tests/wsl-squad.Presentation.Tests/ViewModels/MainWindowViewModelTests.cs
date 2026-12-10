@@ -433,6 +433,108 @@ public sealed class MainWindowViewModelTests : IDisposable
         }
     }
 
+    [Fact]
+    public void Version_properties_use_the_update_service_when_present_and_fall_back_otherwise()
+    {
+        _viewModel.AppVersion.Should().NotBeNullOrWhiteSpace();
+        _viewModel.AppVersionTag.Should().Be($"v{_viewModel.AppVersion}");
+        _viewModel.WindowTitle.Should().Be($"WSL SQUAD v{_viewModel.AppVersion}");
+
+        Mock<IAppUpdateService> updates = new();
+        updates.SetupGet(service => service.CurrentVersion).Returns("v2.3.4");
+
+        using MainWindowViewModel withUpdates = new(
+            _instance.Object,
+            _fleet.Object,
+            _ui,
+            _languages,
+            _catalogue.Object,
+            _dialogs,
+            _logger,
+            updates.Object);
+
+        withUpdates.AppVersion.Should().Be("2.3.4");
+        withUpdates.AppVersionTag.Should().Be("v2.3.4");
+        withUpdates.WindowTitle.Should().Be("WSL SQUAD v2.3.4");
+    }
+
+    [Fact]
+    public async Task Background_update_check_exposes_pending_version_only_when_installed_and_available()
+    {
+        Mock<IAppUpdateService> notInstalled = new();
+        notInstalled.SetupGet(service => service.IsInstalled).Returns(false);
+
+        using MainWindowViewModel portable = new(
+            _instance.Object,
+            _fleet.Object,
+            _ui,
+            _languages,
+            _catalogue.Object,
+            _dialogs,
+            _logger,
+            notInstalled.Object);
+
+        await portable.CheckForUpdatesInBackgroundAsync();
+
+        portable.HasPendingUpdate.Should().BeFalse();
+        notInstalled.Verify(
+            service => service.CheckAndDownloadUpdateAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        Mock<IAppUpdateService> installed = new();
+        installed.SetupGet(service => service.IsInstalled).Returns(true);
+        installed.SetupGet(service => service.CurrentVersion).Returns("1.0.0");
+        installed
+            .Setup(service => service.CheckAndDownloadUpdateAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync("1.2.0");
+
+        using MainWindowViewModel updatable = new(
+            _instance.Object,
+            _fleet.Object,
+            _ui,
+            _languages,
+            _catalogue.Object,
+            _dialogs,
+            _logger,
+            installed.Object);
+
+        await updatable.CheckForUpdatesInBackgroundAsync();
+
+        updatable.HasPendingUpdate.Should().BeTrue();
+        updatable.PendingUpdateVersion.Should().Be("1.2.0");
+        updatable.PendingUpdateLabel.Should().Be("Update v1.2.0");
+    }
+
+    [Fact]
+    public async Task Apply_pending_update_restarts_only_when_idle()
+    {
+        Mock<IAppUpdateService> installed = new();
+        installed.SetupGet(service => service.IsInstalled).Returns(true);
+        installed
+            .Setup(service => service.CheckAndDownloadUpdateAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync("1.2.0");
+
+        using MainWindowViewModel vm = new(
+            _instance.Object,
+            _fleet.Object,
+            _ui,
+            _languages,
+            _catalogue.Object,
+            _dialogs,
+            _logger,
+            installed.Object);
+
+        await vm.CheckForUpdatesInBackgroundAsync();
+
+        vm.Busy = true;
+        vm.ApplyPendingUpdateCommand.Execute(null);
+        installed.Verify(service => service.ApplyPendingUpdateAndRestart(), Times.Never);
+
+        vm.Busy = false;
+        vm.ApplyPendingUpdateCommand.Execute(null);
+        installed.Verify(service => service.ApplyPendingUpdateAndRestart(), Times.Once);
+    }
+
     public void Dispose()
     {
         _viewModel.Dispose();

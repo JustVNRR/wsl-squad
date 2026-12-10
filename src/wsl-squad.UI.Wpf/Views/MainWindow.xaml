@@ -3,7 +3,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:views="clr-namespace:WslSquad.UI.Wpf.Views"
                     xmlns:loc="clr-namespace:WslSquad.Presentation.Localization;assembly=wsl-squad.Presentation"
-                    Title="{Binding Source={x:Static loc:Localizer.Instance}, Path=[AppTitle]}"
+                    Title="{Binding WindowTitle}"
                     SizeToContent="WidthAndHeight"
                     WindowStartupLocation="CenterScreen"
                     MinHeight="240"
@@ -24,25 +24,38 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0">
-                <TextBlock Text="{Binding Source={x:Static loc:Localizer.Instance}, Path=[AppTitle]}" FontWeight="SemiBold" Foreground="{DynamicResource AppForegroundBrush}"/>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding Source={x:Static loc:Localizer.Instance}, Path=[AppTitle]}" FontWeight="SemiBold" Foreground="{DynamicResource AppForegroundBrush}"/>
+                    <TextBlock Text="{Binding AppVersionTag}" Foreground="{DynamicResource AppMutedBrush}" Margin="8,0,0,0" VerticalAlignment="Bottom"/>
+                </StackPanel>
                 <TextBlock Text="{Binding RootLine}" Foreground="{DynamicResource AppMutedBrush}" Margin="0,2,0,0"/>
             </StackPanel>
-            <Button Grid.Column="1" Command="{Binding AddCommand}" IsEnabled="{Binding Free}" Content="&#xF067;" FontFamily="{DynamicResource IconFace}"
+            <Button Grid.Column="1"
+                    Style="{DynamicResource BtnApply}"
+                    Command="{Binding ApplyPendingUpdateCommand}"
+                    IsEnabled="{Binding Free}"
+                    Visibility="{Binding HasPendingUpdate, Converter={StaticResource BooleanToVisibilityConverter}}"
+                    Content="{Binding PendingUpdateLabel}"
+                    ToolTip="{Binding Source={x:Static loc:Localizer.Instance}, Path=[TooltipUpdateReady]}"
+                    Margin="8,0,8,0"
+                    VerticalAlignment="Top"/>
+            <Button Grid.Column="2" Command="{Binding AddCommand}" IsEnabled="{Binding Free}" Content="&#xF067;" FontFamily="{DynamicResource IconFace}"
                     Margin="0,0,8,0" VerticalAlignment="Top"
                     ToolTip="{Binding Source={x:Static loc:Localizer.Instance}, Path=[TooltipAdd]}"/>
-            <Button Grid.Column="2" Command="{Binding RefreshCommand}" IsEnabled="{Binding Free}" Content="&#xF021;" FontFamily="{DynamicResource IconFace}"
+            <Button Grid.Column="3" Command="{Binding RefreshCommand}" IsEnabled="{Binding Free}" Content="&#xF021;" FontFamily="{DynamicResource IconFace}"
                     VerticalAlignment="Top"
                     ToolTip="{Binding Source={x:Static loc:Localizer.Instance}, Path=[TooltipRefresh]}"/>
-            <Button Grid.Column="3" Command="{Binding SettingsCommand}" IsEnabled="{Binding Free}" Content="&#xF013;" FontFamily="{DynamicResource IconFace}"
+            <Button Grid.Column="4" Command="{Binding SettingsCommand}" IsEnabled="{Binding Free}" Content="&#xF013;" FontFamily="{DynamicResource IconFace}"
                     Margin="8,0,0,0" VerticalAlignment="Top"
                     ToolTip="{Binding Source={x:Static loc:Localizer.Instance}, Path=[SettingsTitle]}"/>
-            <Button Grid.Column="4" Command="{Binding ThemeCommand}" IsEnabled="{Binding Free}"
+            <Button Grid.Column="5" Command="{Binding ThemeCommand}" IsEnabled="{Binding Free}"
                     Content="{Binding ThemeGlyph}" ToolTip="{Binding ThemeTooltip}"
                     FontFamily="{DynamicResource IconFace}"
                     Margin="8,0,0,0" VerticalAlignment="Top"/>
-            <Button Grid.Column="5" Content="&#xF00D;" FontFamily="{DynamicResource IconFace}"
+            <Button Grid.Column="6" Content="&#xF00D;" FontFamily="{DynamicResource IconFace}"
                     Margin="8,0,0,0" VerticalAlignment="Top" Click="OnQuit"
                     ToolTip="{Binding Source={x:Static loc:Localizer.Instance}, Path=[TooltipClose]}"/>
         </Grid>

@@ -1,17 +1,15 @@
 name: release
 
 on:
+  push:
+    tags:
+      - 'v*.*.*'
   workflow_dispatch:
     inputs:
       version:
         description: "Version without the leading v (for example 1.0.0)"
         required: true
         type: string
-      draft:
-        description: "Create the release as a draft"
-        required: true
-        default: true
-        type: boolean
 
 permissions:
   contents: write
@@ -30,36 +28,31 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      - name: Validate version
+      - name: Restore local .NET tools (vpk)
+        run: dotnet tool restore
+
+      - name: Resolve version
         id: version
         shell: pwsh
         env:
-          REQUESTED_VERSION: ${{ inputs.version }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          $version = $env:REQUESTED_VERSION.Trim()
-
-          if ($version.StartsWith("v", [System.StringComparison]::OrdinalIgnoreCase)) {
-            $version = $version.Substring(1)
-          }
+          $raw = if ($env:EVENT_NAME -eq "workflow_dispatch") { $env:INPUT_VERSION } else { $env:REF_NAME }
+          $version = $raw.Trim().TrimStart('v', 'V')
 
           if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$') {
             throw "Invalid version '$version'. Expected a value such as 1.0.0 or 1.0.0-beta.1."
           }
 
-          "version=$version" >> $env:GITHUB_OUTPUT
-          Write-Host "Release version: $version"
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=v$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Release version: $version (tag v$version)"
 
       - name: Test
         shell: pwsh
         run: dotnet test wsl-squad.slnx -c Release
-
-      - name: Publish application
-        shell: pwsh
-        env:
-          APP_VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          ./scripts/publish-framework-dependent.ps1 -Version $env:APP_VERSION
-          ./scripts/publish-self-contained.ps1 -Version $env:APP_VERSION
 
       - name: Prepare signing
         id: signing
@@ -69,7 +62,7 @@ jobs:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:SIGNING_CERTIFICATE)) {
-            "enabled=false" >> $env:GITHUB_OUTPUT
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
             Write-Host "No signing certificate configured; artifacts will be unsigned."
             exit 0
           }
@@ -83,160 +76,45 @@ jobs:
             $pfx,
             [Convert]::FromBase64String($env:SIGNING_CERTIFICATE))
 
-          $command = Get-Command signtool.exe -ErrorAction SilentlyContinue
-          $signtool = if ($command) { $command.Source } else { $null }
+          $signParams = "/fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f `"$pfx`" /p `"$($env:SIGNING_PASSWORD)`""
+          "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sign_params=$signParams" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-          if (-not $signtool) {
-            $roots = @(
-              "${env:ProgramFiles(x86)}\Windows Kits\10\bin",
-              "${env:ProgramFiles}\Windows Kits\10\bin"
-            ) | Where-Object { $_ -and (Test-Path $_) }
-
-            if ($roots) {
-              $signtool = Get-ChildItem -Path $roots -Filter signtool.exe -Recurse -ErrorAction SilentlyContinue |
-                Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
-                Sort-Object FullName -Descending |
-                Select-Object -First 1 -ExpandProperty FullName
-            }
-          }
-
-          if (-not $signtool) {
-            throw "signtool.exe was not found."
-          }
-
-          "enabled=true" >> $env:GITHUB_OUTPUT
-          "pfx=$pfx" >> $env:GITHUB_OUTPUT
-          "signtool=$signtool" >> $env:GITHUB_OUTPUT
-
-      - name: Sign application binaries
-        if: steps.signing.outputs.enabled == 'true'
-        shell: pwsh
-        env:
-          PFX_PATH: ${{ steps.signing.outputs.pfx }}
-          SIGNTOOL_PATH: ${{ steps.signing.outputs.signtool }}
-          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-        run: |
-          $arguments = @(
-            "sign",
-            "/fd", "SHA256",
-            "/tr", "http://timestamp.digicert.com",
-            "/td", "SHA256",
-            "/f", $env:PFX_PATH
-          )
-
-          if (-not [string]::IsNullOrEmpty($env:SIGNING_PASSWORD)) {
-            $arguments += @("/p", $env:SIGNING_PASSWORD)
-          }
-
-          $arguments += @(
-            "artifacts\publish\framework-dependent\gui\wsl-squad.gui.exe",
-            "artifacts\publish\framework-dependent\cli\wsl-squad.cli.exe",
-            "artifacts\publish\self-contained\gui\wsl-squad.gui.exe",
-            "artifacts\publish\self-contained\cli\wsl-squad.cli.exe"
-          )
-
-          & $env:SIGNTOOL_PATH @arguments
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "Signing the application binaries failed with exit code $LASTEXITCODE."
-          }
-
-      - name: Install Inno Setup
-        shell: pwsh
-        run: choco install innosetup --no-progress -y
-
-      - name: Build installers
+      - name: Build & Pack Velopack Windows x64
         shell: pwsh
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGN_PARAMS: ${{ steps.signing.outputs.sign_params }}
         run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-
-          if (-not (Test-Path $iscc)) {
-            throw "ISCC.exe not found at $iscc."
+          $packArgs = @{
+            Version     = $env:APP_VERSION
+            RepoUrl     = "https://github.com/${{ github.repository }}"
+            GithubToken = $env:GITHUB_TOKEN
           }
-
-          & $iscc "installer\wsl-squad.iss" "/DAppVersion=$env:APP_VERSION" "/DSelfContained=0"
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "Framework-dependent installer compilation failed with exit code $LASTEXITCODE."
+          if (-not [string]::IsNullOrWhiteSpace($env:SIGN_PARAMS)) {
+            $packArgs.SignParams = $env:SIGN_PARAMS
           }
-
-          & $iscc "installer\wsl-squad.iss" "/DAppVersion=$env:APP_VERSION" "/DSelfContained=1"
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "Self-contained installer compilation failed with exit code $LASTEXITCODE."
-          }
-
-      - name: Sign installers
-        if: steps.signing.outputs.enabled == 'true'
-        shell: pwsh
-        env:
-          PFX_PATH: ${{ steps.signing.outputs.pfx }}
-          SIGNTOOL_PATH: ${{ steps.signing.outputs.signtool }}
-          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-        run: |
-          $arguments = @(
-            "sign",
-            "/fd", "SHA256",
-            "/tr", "http://timestamp.digicert.com",
-            "/td", "SHA256",
-            "/f", $env:PFX_PATH
-          )
-
-          if (-not [string]::IsNullOrEmpty($env:SIGNING_PASSWORD)) {
-            $arguments += @("/p", $env:SIGNING_PASSWORD)
-          }
-
-          $arguments += @(
-            "artifacts\dist\wsl-squad-setup.exe",
-            "artifacts\dist\wsl-squad-setup-self-contained.exe"
-          )
-
-          & $env:SIGNTOOL_PATH @arguments
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "Signing the installers failed with exit code $LASTEXITCODE."
-          }
-
-      - name: Create portable ZIPs
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force artifacts/dist | Out-Null
-          Compress-Archive -Path artifacts/publish/framework-dependent/* `
-            -DestinationPath artifacts/dist/wsl-squad-portable.zip -Force
-          Compress-Archive -Path artifacts/publish/self-contained/* `
-            -DestinationPath artifacts/dist/wsl-squad-portable-self-contained.zip -Force
-
-      - name: Generate checksums
-        shell: pwsh
-        run: |
-          Get-ChildItem -Path artifacts/dist/*.exe, artifacts/dist/*.zip |
-            ForEach-Object {
-              $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-              "$hash  $($_.Name)"
-            } |
-            Set-Content artifacts/dist/SHA256SUMS.txt
+          ./scripts/pack-velopack-win-x64.ps1 @packArgs
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
           name: "wsl-squad-${{ steps.version.outputs.version }}"
-          path: artifacts/dist/*
+          path: artifacts/releases/win-x64/*
           if-no-files-found: error
 
-      - name: Create GitHub release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: "v${{ steps.version.outputs.version }}"
-          name: "WSL Squad ${{ steps.version.outputs.version }}"
-          target_commitish: ${{ github.sha }}
-          draft: ${{ inputs.draft }}
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: |
-            artifacts/dist/wsl-squad-setup.exe
-            artifacts/dist/wsl-squad-setup-self-contained.exe
-            artifacts/dist/wsl-squad-portable.zip
-            artifacts/dist/wsl-squad-portable-self-contained.zip
-            artifacts/dist/SHA256SUMS.txt
+      - name: Upload Velopack release to GitHub Releases
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.version.outputs.tag }}
+        run: |
+          dotnet vpk upload github `
+            --repoUrl "https://github.com/${{ github.repository }}" `
+            --token $env:GITHUB_TOKEN `
+            --outputDir "artifacts/releases/win-x64" `
+            --publish `
+            --merge `
+            --releaseName "WSL Squad $env:TAG_NAME" `
+            --tag $env:TAG_NAME

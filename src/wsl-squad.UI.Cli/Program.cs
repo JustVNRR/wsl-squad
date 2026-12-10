@@ -1,4 +1,5 @@
 using WslSquad.Core.Services;
+using WslSquad.Presentation;
 using WslSquad.Presentation.Localization;
 using WslSquad.UI.Cli;
 using WslSquad.UI.Cli.Composition;
@@ -6,6 +7,14 @@ using WslSquad.UI.Cli.Composition;
 try
 {
     CliInvocation invocation = CliInvocation.Parse(args);
+
+    if (invocation.Command is "version" or "--version" or "-v")
+    {
+        await Console.Out.WriteLineAsync(
+            $"{Localizer.Instance["AppName"]} v{AppVersionResolver.Resolve()}");
+
+        return 0;
+    }
 
     if (!WslService.IsAvailable())
     {

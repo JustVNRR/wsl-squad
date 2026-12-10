@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -32,6 +33,7 @@ public partial class MainWindow : ChromeWindow
         {
             _viewModel.LookChanged -= OnLookChanged;
             _viewModel.Rows.CollectionChanged -= OnRowsChanged;
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         }
 
         _viewModel = DataContext as MainWindowViewModel;
@@ -40,6 +42,7 @@ public partial class MainWindow : ChromeWindow
         {
             _viewModel.LookChanged += OnLookChanged;
             _viewModel.Rows.CollectionChanged += OnRowsChanged;
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         }
     }
 
@@ -49,8 +52,18 @@ public partial class MainWindow : ChromeWindow
         {
             _viewModel.LookChanged -= OnLookChanged;
             _viewModel.Rows.CollectionChanged -= OnRowsChanged;
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel.Dispose();
             _viewModel = null;
+        }
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MainWindowViewModel.HasPendingUpdate)
+            or nameof(MainWindowViewModel.PendingUpdateLabel))
+        {
+            QueueRefit();
         }
     }
 

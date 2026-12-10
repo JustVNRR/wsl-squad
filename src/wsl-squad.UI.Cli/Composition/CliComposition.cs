@@ -1,5 +1,6 @@
 using WslSquad.Core.Dtos;
 using WslSquad.Core.Services;
+using WslSquad.Presentation;
 using WslSquad.Presentation.Cli.Presenters;
 using WslSquad.Presentation.Cli.Presenters.Fleet;
 using WslSquad.Presentation.Cli.Presenters.Instance;
@@ -140,7 +141,9 @@ public sealed class CliComposition
         {
             while (true)
             {
-                ConsoleMenu menu = new(Localizer.Instance["CliMenuTitle"], _host);
+                ConsoleMenu menu = new(
+                    $"{Localizer.Instance["CliMenuTitle"]} v{AppVersionResolver.Resolve()}",
+                    _host);
                 menu.Add("build", Localizer.Instance["CliCommandBuild"], Localizer.Instance["CliMenuBuild"]);
                 menu.Add("settings", Localizer.Instance["CliCommandSettings"], Localizer.Instance["CliMenuSettings"]);
                 menu.Add("instances", Localizer.Instance["CliCommandInstances"], Localizer.Instance["CliMenuInstances"]);
@@ -211,8 +214,17 @@ public sealed class CliComposition
             "migrate" => _migrate.Run(string.IsNullOrEmpty(target) ? null : target),
             "wslconfig" => _wslConfig.Run(),
             "delete_archive" => _deleteArchive.Run(target),
+            "version" or "--version" or "-v" => ShowVersion(),
             _ => Unknown(command),
         };
+    }
+
+    private WorkflowResult<string> ShowVersion()
+    {
+        string version = AppVersionResolver.Resolve();
+        _host.Line($"{Localizer.Instance["AppName"]} v{version}", ConsoleTone.Info);
+
+        return WorkflowResults.Success("Version", version);
     }
 
     private WorkflowOutcome Unknown(string command)

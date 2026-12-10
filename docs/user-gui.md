@@ -5,7 +5,9 @@ remove, and configure WSL instances.
 
 ## Main window
 
-The header shows the fleet root. The buttons are:
+The header shows the application version and the fleet root. When installed
+with the setup, background update checks show an **Update** button when a new
+version is ready to apply. The buttons are:
 
 - **Add** - build a new instance.
 - **Refresh** - reload the instance and archive lists.

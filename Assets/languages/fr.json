@@ -422,7 +422,7 @@
     "CliUnknownCommand": "Commande inconnue '{0}'.",
     "CliCommandsHint1": "Commandes : build, settings, instances, archives, language, restart, shell, manage_packs, theme,",
     "CliCommandsHint2": "          register_docker, unregister_docker, unregister, archive, restore, duplicate,",
-    "CliCommandsHint3": "          compact, migrate, wslconfig, delete_archive.",
+    "CliCommandsHint3": "          compact, migrate, wslconfig, delete_archive, version.",
     "CliSettingsTitle": "Paramètres",
     "CliActionsFor": "Actions disponibles pour '{0}'",
     "CliActionShell": "ouvrir un terminal dans une instance",
@@ -483,6 +483,8 @@
     "ErrorBuiltInThemeProtected": "Le thème intégré '{0}' ne peut pas être supprimé.",
     "ErrorNotALanguage": "Le fichier choisi n'est pas un catalogue de langue.",
     "ErrorLanguageMissing": "Aucune langue nommée '{0}' dans le dossier des langues.",
-    "RootDisplay": "Racine : {0}"
+    "RootDisplay": "Racine : {0}",
+    "UpdateReadyLabel": "Mettre à jour v{0}",
+    "TooltipUpdateReady": "Mise à jour téléchargée — cliquer pour redémarrer et installer"
   }
 }

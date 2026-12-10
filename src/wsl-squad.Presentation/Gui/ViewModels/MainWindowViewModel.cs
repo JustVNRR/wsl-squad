@@ -24,6 +24,7 @@ public sealed partial class MainWindowViewModel : BaseViewModel, IDisposable
     private readonly InstanceWorkflow _workflow;
     private readonly FleetWorkflow _fleetWorkflow;
     private readonly ILoggerService _logger;
+    private readonly IAppUpdateService? _updates;
     private int _loadVersion;
     private bool InFlight { get; set; }
 
@@ -41,6 +42,9 @@ public sealed partial class MainWindowViewModel : BaseViewModel, IDisposable
     [ObservableProperty]
     public partial string Variant { get; set; }
 
+    [ObservableProperty]
+    public partial string? PendingUpdateVersion { get; private set; }
+
     public MainWindowViewModel(
         IInstanceService instance,
         IFleetService fleet,
@@ -48,7 +52,8 @@ public sealed partial class MainWindowViewModel : BaseViewModel, IDisposable
         IUiLanguageService languages,
         IPackCatalogService catalogue,
         IDialogService dialogs,
-        ILoggerService logger)
+        ILoggerService logger,
+        IAppUpdateService? updates = null)
     {
         _instance = instance;
         _fleet = fleet;
@@ -63,6 +68,8 @@ public sealed partial class MainWindowViewModel : BaseViewModel, IDisposable
             message => SetBusy(true, message));
         _fleetWorkflow = new FleetWorkflow(fleet, executionStarted: message => SetBusy(true, message));
         _logger = logger;
+        _updates = updates;
+        AppVersion = AppVersionResolver.Resolve(updates?.CurrentVersion);
         Root = string.Empty;
         Localizer.Instance.PropertyChanged += OnLocalizerChanged;
 
@@ -74,6 +81,18 @@ public sealed partial class MainWindowViewModel : BaseViewModel, IDisposable
     public event EventHandler? LookChanged;
 
     public ObservableCollection<InstanceRowViewModel> Rows { get; } = [];
+
+    public string AppVersion { get; }
+
+    public string AppVersionTag => $"v{AppVersion}";
+
+    public string WindowTitle => $"{Localizer.Instance["AppTitle"]} {AppVersionTag}";
+
+    public bool HasPendingUpdate => !string.IsNullOrWhiteSpace(PendingUpdateVersion);
+
+    public string PendingUpdateLabel => HasPendingUpdate
+        ? Localizer.Instance.Format("UpdateReadyLabel", PendingUpdateVersion!)
+        : string.Empty;
 
     public bool Free => !Busy;
 
@@ -91,6 +110,38 @@ public sealed partial class MainWindowViewModel : BaseViewModel, IDisposable
     {
         OnPropertyChanged(nameof(ThemeGlyph));
         OnPropertyChanged(nameof(ThemeTooltip));
+    }
+
+    partial void OnPendingUpdateVersionChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasPendingUpdate));
+        OnPropertyChanged(nameof(PendingUpdateLabel));
+    }
+
+    public async Task CheckForUpdatesInBackgroundAsync(CancellationToken cancellationToken = default)
+    {
+        if (_updates is not { IsInstalled: true })
+        {
+            return;
+        }
+
+        string? downloaded = await _updates.CheckAndDownloadUpdateAsync(cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(downloaded))
+        {
+            PendingUpdateVersion = downloaded.Trim().TrimStart('v', 'V');
+        }
+    }
+
+    [RelayCommand]
+    private void ApplyPendingUpdate()
+    {
+        if (IsLocked || !HasPendingUpdate || _updates is null)
+        {
+            return;
+        }
+
+        _updates.ApplyPendingUpdateAndRestart();
     }
 
     [RelayCommand]
@@ -575,6 +626,8 @@ public sealed partial class MainWindowViewModel : BaseViewModel, IDisposable
 
         OnPropertyChanged(nameof(ThemeTooltip));
         OnPropertyChanged(nameof(RootLine));
+        OnPropertyChanged(nameof(WindowTitle));
+        OnPropertyChanged(nameof(PendingUpdateLabel));
 
         if (!IsLocked)
         {

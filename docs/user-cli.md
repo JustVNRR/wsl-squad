@@ -80,6 +80,7 @@ Archive rows offer **Restore** and **Delete**.
 | `delete_archive` | archive | Delete an archive |
 | `migrate` | optional folder | Move the fleet |
 | `wslconfig` | - | Open the Windows-wide WSL settings |
+| `version` | - | Print the application version (`--version`, `-v`) |
 
 Examples:
 

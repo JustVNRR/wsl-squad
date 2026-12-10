@@ -97,6 +97,35 @@ public sealed class CliCompositionTests
         }
     }
 
+    [Theory]
+    [InlineData("version")]
+    [InlineData("--version")]
+    [InlineData("-v")]
+    public void Version_commands_return_zero_and_print_app_version(string command)
+    {
+        CliComposition composition = new(new StubInstanceService(), new StubFleetService(), new StubPackCatalogService());
+        TextWriter originalOut = Console.Out;
+        TextReader originalIn = Console.In;
+
+        try
+        {
+            using StringWriter output = new();
+            using StringReader input = new(string.Empty);
+            Console.SetOut(output);
+            Console.SetIn(input);
+
+            int code = composition.Run(command, null);
+
+            code.Should().Be(0);
+            output.ToString().Should().Contain("WSL Squad v");
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetIn(originalIn);
+        }
+    }
+
     private sealed class StubInstanceService : IInstanceService
     {
         public string? LastRestarted { get; private set; }

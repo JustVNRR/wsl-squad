@@ -48,22 +48,20 @@ Every action is available both as a GUI and as a CLI.
 
 ## Quick Start
 
-Choose one of the four builds:
+Choose one of the two self-contained Windows x64 builds (no .NET runtime or administrator elevation required):
 
-- Installer, requires the .NET 10 Desktop Runtime:
-  [wsl-squad-setup.exe](https://github.com/JustVNRR/wsl-squad/releases/latest/download/wsl-squad-setup.exe)
-- Portable, requires the .NET 10 Desktop Runtime:
-  [wsl-squad-portable.zip](https://github.com/JustVNRR/wsl-squad/releases/latest/download/wsl-squad-portable.zip)
-- Installer, self-contained:
-  [wsl-squad-setup-self-contained.exe](https://github.com/JustVNRR/wsl-squad/releases/latest/download/wsl-squad-setup-self-contained.exe)
-- Portable, self-contained:
-  [wsl-squad-portable-self-contained.zip](https://github.com/JustVNRR/wsl-squad/releases/latest/download/wsl-squad-portable-self-contained.zip)
+- Installer (Velopack, with automatic delta updates and `wsl-squad` added to user `PATH`):
+  [WslSquad-win-Setup.exe](https://github.com/JustVNRR/wsl-squad/releases/latest/download/WslSquad-win-Setup.exe)
+- Portable:
+  [WslSquad-win-Portable.zip](https://github.com/JustVNRR/wsl-squad/releases/latest/download/WslSquad-win-Portable.zip)
 
-Browse [Releases](https://github.com/JustVNRR/wsl-squad/releases).
+Browse [Releases](https://github.com/JustVNRR/wsl-squad/releases) or see [Packaging and Releases](docs/packaging.md).
 
 > **Note:** these binaries have no code-signing certificate. Windows SmartScreen
 > may warn when running the installer or the executables, and Smart App Control
-> may block them.
+> may block them. If upgrading from an earlier Inno Setup install (`v0.1.0`),
+> uninstall it once before running `WslSquad-win-Setup.exe` (user data in
+> `%LOCALAPPDATA%\wsl-squad` is preserved).
 
 ---
 
@@ -102,10 +100,11 @@ wsl-squad/
 │   ├── wsl-squad.UI.Cli.Tests/
 │   └── wsl-squad.UI.Wpf.Tests/
 ├── Assets/                       # app.ico, fonts/, languages/, packs/, recipes/, themes/
-├── scripts/                      # publish scripts; scaffold-sln.ps1 is local
-├── installer/                    # Inno Setup sources; redist binaries are ignored
-├── artifacts/                    # generated output, ignored: bin, obj, publish, dist
+├── docs/                         # user and packaging guides
+├── scripts/                      # publish and Velopack packaging scripts; scaffold-sln.ps1 is local
+├── artifacts/                    # generated output, ignored: bin, obj, publish, releases
 ├── Directory.Build.props
+├── dotnet-tools.json             # local .NET tools (vpk)
 ├── global.json
 ├── wsl-squad.slnx
 └── README.md
@@ -184,6 +183,7 @@ deleting the distro deletes all of it.
 
 - [CLI](docs/user-cli.md)
 - [GUI](docs/user-gui.md)
+- [Packaging & Releases](docs/packaging.md)
 
 ---
 

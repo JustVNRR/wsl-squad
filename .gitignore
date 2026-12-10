@@ -68,10 +68,6 @@ artifacts/
 # Packaging Output
 dist/
 
-# Installer runtime payload
-installer/redist/*
-!installer/redist/README.md
-
 # Tye
 .tye/
 

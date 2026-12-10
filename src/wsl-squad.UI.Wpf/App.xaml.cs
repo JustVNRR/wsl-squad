@@ -54,6 +54,7 @@ public partial class App : Application
         IFleetService fleet = factory.CreateFleetService(assets);
         ILoggerService logger = factory.CreateLoggerService();
         _logger = logger;
+        VelopackAppUpdateService updates = new();
 
         MainWindowViewModel viewModel = new(
             factory.CreateInstanceService(assets),
@@ -62,13 +63,15 @@ public partial class App : Application
             languages,
             factory.CreatePackCatalogService(assets),
             new WpfDialogs(),
-            logger);
+            logger,
+            updates);
 
         MainWindow window = new() { DataContext = viewModel };
         MainWindow = window;
 
         viewModel.RefreshCommand.Execute(null);
         window.Show();
+        _ = viewModel.CheckForUpdatesInBackgroundAsync();
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
